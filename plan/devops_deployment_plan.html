@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phase 5: DevOps Deployment Plan</title>
+    <style>
+        body { font-family: 'Segoe UI', Roboto, sans-serif; line-height: 1.7; color: #333; max-width: 900px; margin: 0 auto; padding: 40px; background: #f9f9f9; }
+        .container { background: #fff; padding: 40px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        pre { background: #1e1e2e; color: #cdd6f4; padding: 18px; border-radius: 8px; overflow-x: auto; font-family: 'Cascadia Code', Consolas, monospace; font-size: 13px; }
+        code { font-family: 'Cascadia Code', Consolas, monospace; background: #f0f0f0; padding: 2px 6px; border-radius: 4px; font-size: 13px; }
+        pre code { background: none; padding: 0; color: inherit; }
+        h1 { color: #1a1a2e; border-bottom: 3px solid #e94560; padding-bottom: 10px; }
+        h2 { color: #16213e; border-bottom: 2px solid #0f3460; padding-bottom: 8px; margin-top: 2em; }
+        h3 { color: #533483; margin-top: 1.5em; }
+        .mermaid { display: flex; justify-content: center; margin: 2rem 0; background: #fafafa; padding: 20px; border-radius: 8px; }
+        table { width: 100%; border-collapse: collapse; margin: 1em 0; }
+        th { background: #1a1a2e; color: white; padding: 12px; text-align: left; }
+        td { border: 1px solid #ddd; padding: 10px; }
+        tr:nth-child(even) { background: #f8f8f8; }
+        blockquote { border-left: 4px solid #e94560; margin: 1.5em 0; padding: 1em 1.5em; background: #fff5f5; border-radius: 0 8px 8px 0; }
+        hr { border: none; border-top: 2px solid #eee; margin: 2em 0; }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+</head>
+<body>
+    <div class="container" id="content">Loading...</div>
+    <script type="text/plain" id="raw-md"># Phase 5: DevOps & Deployment Architecture Plan (Complete)
+
+This document covers the **complete deployment strategy** mapped to all 7 core flows, ensuring every component runs reliably on a zero-budget infrastructure.
+
+---
+
+## 1. Deployment Tech Stack
+
+*   **Hosting:** $5/month DigitalOcean Droplet (1 vCPU, 1GB RAM) OR local restaurant PC
+*   **Containerization:** Docker + Docker Compose
+*   **Reverse Proxy & SSL:** Nginx (with Let's Encrypt for free HTTPS — required for AR camera access)
+*   **CI/CD:** GitHub Actions (free tier) for automated testing and deployment
+*   **Monitoring:** Docker logs + optional Uptime Kuma (self-hosted)
+
+---
+
+## 2. Container Architecture
+
+\`\`\`mermaid
+graph TD
+    A[Customer Phone / Admin Tablet] --&gt;|HTTPS :443| B[Nginx Container]
+    
+    subgraph "Docker Compose Stack"
+        B --&gt;|/api/*| C[FastAPI Container :8000]
+        B --&gt;|/ws/*| C
+        B --&gt;|/*| D[Next.js Container :3000]
+        
+        C --&gt;|SQL queries| E[(PostgreSQL :5432)]
+        C --&gt;|Pub/Sub & Cache| F[(Redis :6379)]
+        C --&gt;|Read/Write files| G[(Volume: /uploads)]
+        D --&gt;|Static .glb/.jpg| G
+    end
+\`\`\`
+
+---
+
+## 3. Docker Compose Blueprint
+
+\`\`\`yaml
+# docker-compose.yml
+version: "3.8"
+services:
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: restaurant_mvp
+      POSTGRES_USER: mvp_user
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://mvp_user:${DB_PASSWORD}@db:5432/restaurant_mvp
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET}
+      STRIPE_SECRET_KEY: ${STRIPE_KEY}
+    volumes:
+      - uploads:/app/public/uploads
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+      - redis
+
+  frontend:
+    build: ./frontend
+    environment:
+      NEXT_PUBLIC_API_URL: https://menu.yourrestaurant.com/api
+      NEXT_PUBLIC_WS_URL: wss://menu.yourrestaurant.com/ws
+    ports:
+      - "3000:3000"
+
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf
+      - ./certbot:/etc/letsencrypt
+      - uploads:/uploads:ro
+    depends_on:
+      - backend
+      - frontend
+
+volumes:
+  postgres_data:
+  uploads:
+\`\`\`
+
+---
+
+## 4. Deployment by Flow
+
+### Flow 1: Menu Management — Asset Storage
+*   \`.jpg\` and \`.glb\` files are saved to a shared Docker Volume (\`uploads\`)
+*   Both the Backend (write) and Nginx (serve static) mount this volume
+*   Volume is mapped to the host disk, so files survive container restarts
+
+### Flow 2: QR Scan — DNS & Domain
+*   QR codes encode URLs like \`https://menu.yourrestaurant.com/?table=4\`
+*   Domain points to the DigitalOcean Droplet's public IP
+*   Nginx routes \`/\` to the Next.js container
+
+### Flow 3: AR Experience — HTTPS Requirement
+*   **Critical:** Browsers require HTTPS to access the camera for WebXR/AR
+*   Nginx uses Certbot to auto-generate and auto-renew free Let's Encrypt SSL certificates
+*   Without this, the "View in AR" feature will be blocked by the browser
+
+### Flow 4: Ordering & AI — Model Loading
+*   The \`wait_time.pkl\` and \`rules.json\` are baked into the backend Docker image during \`docker build\`
+*   FastAPI loads them into RAM on container startup
+*   No external API calls needed (zero latency, zero cost)
+
+### Flow 5: Kitchen Tracking — WebSocket Routing
+*   Nginx is configured to proxy WebSocket connections:
+    \`\`\`nginx
+    location /ws/ {
+        proxy_pass http://backend:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
+    \`\`\`
+*   This ensures real-time tracking works through the reverse proxy
+
+### Flow 6: Payments — Stripe Webhook Security
+*   Stripe webhooks must hit a public HTTPS URL
+*   Nginx routes \`POST /api/v1/payments/webhook\` to FastAPI
+*   FastAPI validates the Stripe signature to prevent spoofed requests
+
+### Flow 7: Full System — Startup Sequence
+\`\`\`mermaid
+sequenceDiagram
+    participant Dev as Developer
+    participant Server as $5 Server
+    participant Docker as Docker Compose
+    
+    Dev-&gt;&gt;Server: git pull (latest code)
+    Dev-&gt;&gt;Server: docker-compose up -d --build
+    Docker-&gt;&gt;Docker: 1. Start PostgreSQL (wait for healthy)
+    Docker-&gt;&gt;Docker: 2. Start Redis
+    Docker-&gt;&gt;Docker: 3. Build & Start FastAPI
+    Note over Docker: Runs alembic upgrade head (DB migrations)
+    Note over Docker: Loads .pkl model into RAM
+    Docker-&gt;&gt;Docker: 4. Build & Start Next.js
+    Docker-&gt;&gt;Docker: 5. Start Nginx (routes traffic)
+    Note over Docker: Certbot generates SSL cert
+    Server--&gt;&gt;Dev: System live at https://menu.yourrestaurant.com
+\`\`\`
+
+---
+
+## 5. Backup & Recovery Strategy
+
+| What | How | Frequency |
+|------|-----|-----------|
+| PostgreSQL data | \`pg_dump\` to compressed SQL file | Daily at 3 AM (cron) |
+| Uploaded assets (.jpg/.glb) | \`tar\` the uploads volume to backup disk | Daily at 3 AM |
+| ML Models (.pkl, .json) | Stored in Git (they're small ~50KB) | On every retrain |
+| Environment variables | \`.env\` file (git-ignored, backed up manually) | On change |
+
+---
+
+## 6. Monitoring & Health Checks
+
+*   **Docker Health Checks:** Each service has a \`healthcheck\` in docker-compose
+*   **Uptime Kuma (Optional):** Self-hosted monitoring dashboard that pings the API every 60 seconds and sends email/Telegram alerts if the site goes down
+*   **Log aggregation:** \`docker-compose logs -f backend\` to tail FastAPI logs in real-time
+</script>
+    <script type="module">
+        import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+        mermaid.initialize({ startOnLoad: false, theme: 'default' });
+        window.onload = async function() {
+            const raw = document.getElementById('raw-md').textContent;
+            const renderer = new marked.Renderer();
+            renderer.code = function(code, lang) {
+                if (lang === 'mermaid') return '<div class="mermaid">' + code + '</div>';
+                return '<pre><code>' + code + '</code></pre>';
+            };
+            document.getElementById('content').innerHTML = marked.parse(raw, { renderer: renderer });
+            await mermaid.run({ querySelector: '.mermaid' });
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phase 4: AI/ML Architecture Plan</title>
+    <style>
+        body { font-family: 'Segoe UI', Roboto, sans-serif; line-height: 1.7; color: #333; max-width: 900px; margin: 0 auto; padding: 40px; background: #f9f9f9; }
+        .container { background: #fff; padding: 40px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        pre { background: #1e1e2e; color: #cdd6f4; padding: 18px; border-radius: 8px; overflow-x: auto; font-family: 'Cascadia Code', Consolas, monospace; font-size: 13px; }
+        code { font-family: 'Cascadia Code', Consolas, monospace; background: #f0f0f0; padding: 2px 6px; border-radius: 4px; font-size: 13px; }
+        pre code { background: none; padding: 0; color: inherit; }
+        h1 { color: #1a1a2e; border-bottom: 3px solid #e94560; padding-bottom: 10px; }
+        h2 { color: #16213e; border-bottom: 2px solid #0f3460; padding-bottom: 8px; margin-top: 2em; }
+        h3 { color: #533483; margin-top: 1.5em; }
+        .mermaid { display: flex; justify-content: center; margin: 2rem 0; background: #fafafa; padding: 20px; border-radius: 8px; }
+        table { width: 100%; border-collapse: collapse; margin: 1em 0; }
+        th { background: #1a1a2e; color: white; padding: 12px; text-align: left; }
+        td { border: 1px solid #ddd; padding: 10px; }
+        tr:nth-child(even) { background: #f8f8f8; }
+        blockquote { border-left: 4px solid #e94560; margin: 1.5em 0; padding: 1em 1.5em; background: #fff5f5; border-radius: 0 8px 8px 0; }
+        hr { border: none; border-top: 2px solid #eee; margin: 2em 0; }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+</head>
+<body>
+    <div class="container" id="content">Loading...</div>
+    <script type="text/plain" id="raw-md"># Phase 4: Core AI/ML Architecture Plan (Complete)
+
+This document covers the **complete AI/ML layer** mapped to all 7 core flows where AI plays a role.
+
+---
+
+## 1. AI/ML Tech Stack
+
+*   **Wait-Time Prediction:** Scikit-Learn Random Forest Regressor
+*   **Menu Recommendations:** Apriori Algorithm via \`mlxtend\` (Association Rule Mining)
+*   **Nutrition Calculator:** Regex + Python Dictionary (Zero-LLM approach)
+*   **Model Serving:** In-memory via FastAPI startup event (0ms latency)
+*   **Model Retraining:** Offline script (\`train_models.py\`) triggered by nightly cron
+
+---
+
+## 2. AI Involvement Across All 7 Flows
+
+| Flow | AI Component | Type |
+|------|-------------|------|
+| 1. Menu Management & Asset Upload | Nutrition Rule Engine | Rule-based (dictionary) |
+| 2. QR Scan & Menu Load | None | N/A |
+| 3. AR Experience | None (3D rendering is frontend) | N/A |
+| 4. Ordering & AI Wait-Time | Wait-Time Predictor + Apriori Recommender | ML Models |
+| 5. Real-Time Kitchen Tracking | ETA Recalculation (optional) | ML Model |
+| 6. Payment & Reviews | Sentiment Analysis (future scope) | N/A for MVP |
+| 7. Total Architecture | Model Lifecycle Management | MLOps |
+
+---
+
+## 3. AI/ML Folder Structure
+
+\`\`\`text
+/backend/app/ml
+ ├── /data                        # Raw CSVs (git-ignored)
+ │    ├── synthetic_orders.csv    # Generated fake data for cold start
+ │    └── real_orders.csv         # Exported from PostgreSQL for retraining
+ ├── /models                      # Trained model artifacts
+ │    ├── wait_time.pkl           # Random Forest model (~50KB)
+ │    └── rules.json              # Apriori association rules cache
+ ├── /notebooks                   # Jupyter notebooks for experimentation
+ │    ├── 01_data_generation.ipynb
+ │    ├── 02_wait_time_training.ipynb
+ │    └── 03_apriori_analysis.ipynb
+ ├── predictor.py                 # Wait-time prediction service
+ ├── apriori_recommender.py       # Association rule lookup
+ ├── rule_engine.py               # Ingredient → Nutrition calculator
+ ├── train_models.py              # Retraining pipeline script
+ └── generate_synthetic_data.py   # Cold-start data generator
+\`\`\`
+
+---
+
+## 4. Detailed AI Workflows
+
+### Workflow 1: Nutrition Rule Engine (Flow 1 — Menu Upload)
+
+**Goal:** Auto-calculate Protein, Carbs, Fat, Calories from an ingredient string without any LLM API costs.
+
+**Algorithm:** Regex tokenization + FDA Nutrition Hashmap lookup.
+
+**How it works:**
+1.  Admin types ingredients: \`"grilled chicken breast, jasmine rice, steamed broccoli"\`
+2.  \`rule_engine.py\` splits by comma, strips whitespace, converts to lowercase
+3.  Each token is fuzzy-matched against a local dictionary of ~500 common ingredients:
+    \`\`\`python
+    NUTRITION_DB = {
+        "chicken breast": {"protein": 31, "carbs": 0, "fat": 3.6, "cal": 165},
+        "jasmine rice":   {"protein": 4,  "carbs": 45, "fat": 0.4, "cal": 205},
+        "broccoli":       {"protein": 3,  "carbs": 7,  "fat": 0.4, "cal": 34},
+    }
+    \`\`\`
+4.  Results are summed: \`{protein: 38g, carbs: 52g, fat: 4.4g, calories: 404}\`
+5.  Saved to the \`DISHES\` table columns
+
+\`\`\`mermaid
+graph LR
+    A[Admin: 'chicken, rice, broccoli'] --&gt; B[rule_engine.py]
+    B --&gt; C[Tokenize & Lowercase]
+    C --&gt; D[Match against NUTRITION_DB dict]
+    D --&gt; E[Sum all macros]
+    E --&gt; F[Return: protein=38g carbs=52g fat=4.4g cal=404]
+    F --&gt; G[(Save to PostgreSQL DISHES table)]
+\`\`\`
+
+---
+
+### Workflow 2: Wait-Time Predictor (Flow 4 — Ordering)
+
+**Goal:** Predict how many minutes until the customer's food is ready.
+
+**Algorithm:** Random Forest Regressor (Scikit-Learn).
+
+**Features (Input to model):**
+| Feature | Type | Source |
+|---------|------|--------|
+| \`queue_length\` | INT | Redis \`queue:active_orders\` |
+| \`avg_base_prep_time\` | FLOAT | Average of \`base_prep_time_min\` from ordered dishes |
+| \`hour_of_day\` | INT (0-23) | Current server time |
+| \`day_of_week\` | INT (0-6) | Current server day |
+| \`total_items_in_order\` | INT | Count of items in this order |
+
+**Target (Output):** \`predicted_wait_minutes\` (FLOAT)
+
+**Training Pipeline:**
+\`\`\`mermaid
+graph TD
+    A[generate_synthetic_data.py] --&gt;|Creates 5000 fake orders| B[synthetic_orders.csv]
+    B --&gt; C[02_wait_time_training.ipynb]
+    C --&gt; D[Feature Engineering]
+    D --&gt; E[Train/Test Split 80/20]
+    E --&gt; F[RandomForestRegressor fit]
+    F --&gt; G[Evaluate MAE and R2]
+    G --&gt; H[joblib.dump → wait_time.pkl]
+    
+    I[(Real PostgreSQL orders)] -.-&gt;|Weekly cron| J[train_models.py]
+    J -.-&gt;|Retrains with real data| F
+\`\`\`
+
+**Serving (Real-time):**
+\`\`\`python
+# predictor.py
+class WaitTimePredictor:
+    def __init__(self):
+        self.model = joblib.load("app/ml/models/wait_time.pkl")
+    
+    def predict(self, queue_length, avg_prep_time, hour, day, num_items):
+        features = [[queue_length, avg_prep_time, hour, day, num_items]]
+        return round(self.model.predict(features)[0])
+\`\`\`
+
+---
+
+### Workflow 3: Association Rule Mining / Apriori (Flow 4 — Cart Recommendations)
+
+**Goal:** Suggest add-on items when a customer adds a dish to their cart (upselling).
+
+**Algorithm:** Apriori via \`mlxtend.frequent_patterns\`.
+
+**The Truth (No Hallucination):**
+*   ✅ **Works perfectly** for this use case — it's literally what Amazon uses for "Frequently Bought Together".
+*   ⚠️ **Cold Start Problem:** Needs historical order data. For MVP, we generate synthetic data.
+*   ✅ **Zero cost:** Runs locally on CPU, no GPU or API needed.
+
+**Training Pipeline:**
+\`\`\`mermaid
+graph TD
+    A[(PostgreSQL ORDER_ITEMS)] --&gt;|Export| B[Transaction Matrix]
+    B --&gt;|Each row = 1 order, columns = dishes| C[One-Hot Encoded DataFrame]
+    C --&gt; D[Apriori Algorithm: min_support=0.05]
+    D --&gt; E[Frequent Itemsets]
+    E --&gt; F[Association Rules: min_confidence=0.3]
+    F --&gt; G[Filter: lift &gt; 1.5]
+    G --&gt; H[Save top rules to rules.json]
+    H --&gt; I[(Cache in Redis: recommendations:dish_id)]
+\`\`\`
+
+**Output Example (\`rules.json\`):**
+\`\`\`json
+{
+  "burger_id_123": ["fries_id_456", "coke_id_789"],
+  "pasta_id_111": ["garlic_bread_id_222", "wine_id_333"],
+  "biryani_id_444": ["raita_id_555", "gulab_jamun_id_666"]
+}
+\`\`\`
+
+**Serving (Real-time):**
+\`\`\`python
+# apriori_recommender.py
+class Recommender:
+    def __init__(self, redis_client):
+        self.redis = redis_client
+    
+    async def get_recommendations(self, dish_id):
+        cached = await self.redis.get(f"recommendations:{dish_id}")
+        if cached:
+            return json.loads(cached)
+        # Fallback to rules.json
+        with open("app/ml/models/rules.json") as f:
+            rules = json.load(f)
+        return rules.get(dish_id, [])
+\`\`\`
+
+---
+
+### Workflow 4: ETA Recalculation (Flow 5 — Kitchen Tracking)
+
+When a chef marks an order as COOKING, the system can optionally recalculate the ETA for remaining orders using the updated queue length. This makes the customer's countdown timer more accurate over time.
+
+---
+
+## 5. Model Lifecycle & Retraining Strategy
+
+\`\`\`mermaid
+graph TD
+    A[Day 0: MVP Launch] --&gt;|Synthetic Data| B[Initial Models Deployed]
+    B --&gt; C[Real Orders Start Coming In]
+    C --&gt;|After 500+ orders| D[train_models.py runs]
+    D --&gt; E[Retrained on REAL data]
+    E --&gt; F[New .pkl replaces old .pkl]
+    F --&gt; G[FastAPI restarts and loads new model]
+    G --&gt; H[Predictions become genuinely accurate]
+    H --&gt;|Continuous cycle| C
+\`\`\`
+
+&gt; [!TIP]
+&gt; **The Cold Start Strategy:** For the MVP demo, we generate 5,000 synthetic orders using \`numpy\` distributions that simulate realistic restaurant patterns (lunch rush at 12-2 PM, dinner rush at 7-9 PM, weekends are busier). This gives both the Wait-Time and Apriori models enough data to produce impressive demos for investors.
+</script>
+    <script type="module">
+        import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+        mermaid.initialize({ startOnLoad: false, theme: 'default' });
+        window.onload = async function() {
+            const raw = document.getElementById('raw-md').textContent;
+            const renderer = new marked.Renderer();
+            renderer.code = function(code, lang) {
+                if (lang === 'mermaid') return '<div class="mermaid">' + code + '</div>';
+                return '<pre><code>' + code + '</code></pre>';
+            };
+            document.getElementById('content').innerHTML = marked.parse(raw, { renderer: renderer });
+            await mermaid.run({ querySelector: '.mermaid' });
+        }
+    </script>
+</body>
+</html>

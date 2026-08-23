@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phase 2: Frontend Architecture Plan</title>
+    <style>
+        body { font-family: 'Segoe UI', Roboto, sans-serif; line-height: 1.7; color: #333; max-width: 900px; margin: 0 auto; padding: 40px; background: #f9f9f9; }
+        .container { background: #fff; padding: 40px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        pre { background: #1e1e2e; color: #cdd6f4; padding: 18px; border-radius: 8px; overflow-x: auto; font-family: 'Cascadia Code', Consolas, monospace; font-size: 13px; }
+        code { font-family: 'Cascadia Code', Consolas, monospace; background: #f0f0f0; padding: 2px 6px; border-radius: 4px; font-size: 13px; }
+        pre code { background: none; padding: 0; color: inherit; }
+        h1 { color: #1a1a2e; border-bottom: 3px solid #e94560; padding-bottom: 10px; }
+        h2 { color: #16213e; border-bottom: 2px solid #0f3460; padding-bottom: 8px; margin-top: 2em; }
+        h3 { color: #533483; margin-top: 1.5em; }
+        .mermaid { display: flex; justify-content: center; margin: 2rem 0; background: #fafafa; padding: 20px; border-radius: 8px; }
+        table { width: 100%; border-collapse: collapse; margin: 1em 0; }
+        th { background: #1a1a2e; color: white; padding: 12px; text-align: left; }
+        td { border: 1px solid #ddd; padding: 10px; }
+        tr:nth-child(even) { background: #f8f8f8; }
+        blockquote { border-left: 4px solid #e94560; margin: 1.5em 0; padding: 1em 1.5em; background: #fff5f5; border-radius: 0 8px 8px 0; }
+        hr { border: none; border-top: 2px solid #eee; margin: 2em 0; }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+</head>
+<body>
+    <div class="container" id="content">Loading...</div>
+    <script type="text/plain" id="raw-md"># Phase 2: Frontend Architecture Plan (Final & Complete)
+
+This is the definitive frontend specification for the Restaurant AI MVP. Every user interaction, button tap, screen transition, and edge case is documented with Mermaid diagrams.
+
+---
+
+## 1. Tech Stack
+
+| Layer | Technology |
+|-------|-----------|
+| Framework | Next.js 14 (App Router) |
+| 3D / AR | Three.js + \`@google/model-viewer\` (WebXR) |
+| State Management | Zustand (persisted to localStorage) |
+| Real-time | Native WebSocket API → Redis Pub/Sub |
+| Animations | Framer Motion |
+| Styling | Tailwind CSS (Dark Mode + Glassmorphism) |
+
+---
+
+## 2. Multi-Table Concurrency & WebSocket Architecture
+
+A busy restaurant has 20+ tables operating simultaneously. Every table is fully isolated:
+
+\`\`\`mermaid
+graph TD
+    subgraph "Table 1"
+        T1[Customer Phone T1] &lt;--&gt;|ws:table:1| WS1[WebSocket Room 1]
+    end
+    subgraph "Table 4"
+        T4[Customer Phone T4] &lt;--&gt;|ws:table:4| WS4[WebSocket Room 4]
+    end
+    subgraph "Table 12"
+        T12[Customer Phone T12] &lt;--&gt;|ws:table:12| WS12[WebSocket Room 12]
+    end
+
+    subgraph "Kitchen & Management"
+        Chef[Chef Tablet] &lt;--&gt;|ws:kitchen| WSK[Kitchen Master Feed]
+        Manager[Manager Dashboard] &lt;--&gt;|ws:admin/crowd| WSM[Floor Plan + Crowd Control]
+    end
+
+    WS1 --&gt; Redis[(Redis Pub/Sub)]
+    WS4 --&gt; Redis
+    WS12 --&gt; Redis
+    WSK --&gt; Redis
+    WSM --&gt; Redis
+\`\`\`
+
+**Key Isolation Rules:**
+* Each table subscribes ONLY to \`ws:table:{its_own_table_id}\` — Table 4 never receives Table 1's notifications
+* Kitchen feed (\`ws:kitchen\`) aggregates ALL tables' orders into one Kanban stream
+* Management feed (\`ws:admin/crowd\`) receives real-time table status updates for the floor plan grid
+
+---
+
+## 3. Complete Customer Journey (End-to-End)
+
+### The Full Customer Lifecycle:
+
+\`\`\`mermaid
+graph TD
+    A[Customer sits at Table 4] --&gt; B[Scans QR Code on Table]
+    B --&gt; C[App Opens: /menu?table=4]
+    C --&gt; D[Onboarding Screen: Enter Name + Phone Optional]
+    D --&gt;|Taps 'Start Dining'| E[Backend creates Customer with Unique ID]
+    E --&gt; F[Customer Personal Tab Opens]
+
+    F --&gt; G[Browse Menu by Category]
+    G --&gt; H[Tap any Dish Card]
+    H --&gt; I{Choose Action}
+    I --&gt;|View in AR| J[AR Experience: See 3D dish on real table]
+    I --&gt;|Add to Cart| K[Item added to Cart with running total]
+    J --&gt;|Add to Cart from AR| K
+
+    K --&gt; L[Cart Page: Review items + See AI Recommendations]
+    L --&gt;|Tap 'Place Order'| M[Order Confirmed + AI ETA shown]
+    M --&gt; N[Live Order Tracking: CONFIRMED → COOKING → READY → SERVED]
+
+    N --&gt;|Want more food?| O[Tap '+' Button: Back to Menu]
+    O --&gt; G
+    Note1[New items append to SAME bill - No new ID created]
+
+    N --&gt;|Food Ready/Served| P{When to Pay?}
+    P --&gt;|Pay Before Food Arrives| Q[Payment Screen]
+    P --&gt;|Pay After Food Served| Q
+
+    Q --&gt; R{Payment Method}
+    R --&gt;|Online: Stripe/UPI| S[Enter Card Details → Auto Verified]
+    R --&gt;|Cash at Table| T[Request sent to Manager → Wait for Approval]
+    S --&gt; U[Order Status: PAID]
+    T --&gt;|Manager taps 'Confirm Cash'| U
+
+    U --&gt; V[5-Star Review Modal Pops Up]
+    V --&gt; W[Customer submits rating + comment]
+    W --&gt; X[Thank You Screen + Session Ends]
+\`\`\`
+
+---
+
+## 4. Screen-by-Screen Breakdown
+
+### Screen 1: QR Scan Landing & Customer Onboarding (\`/menu?table=4\`)
+
+**What happens:**
+When the customer scans the QR code sticker on their physical table, their phone browser opens \`https://menu.restaurant.com/menu?table=4\`.
+
+**UI Elements:**
+* **Welcome Splash:** Full-screen glassmorphism card with restaurant logo and "Welcome to Neural.AI Restaurant"
+* **Name Input Field:** (REQUIRED) — e.g., "Anand"
+* **Phone Input Field:** (OPTIONAL) — e.g., "+91 9876543210"
+* **"Start Dining" Button:** Submits registration
+
+**What happens on submit:**
+1. Calls \`POST /api/v1/customers/register {name: "Anand", phone: "9876543210", table_id: 4}\`
+2. Backend creates a \`CUSTOMERS\` row and returns \`{customer_id: "CUST-A4X7", session_token: "tok-xyz"}\`
+3. The \`customer_id\`, \`session_token\`, and \`name\` are saved in browser \`localStorage\`
+4. Page transitions (Framer Motion slide) into the Customer Personal Tab
+
+\`\`\`mermaid
+sequenceDiagram
+    participant Phone as Customer Phone
+    participant App as Next.js App
+    participant API as FastAPI Backend
+    participant DB as PostgreSQL
+
+    Phone-&gt;&gt;App: Scans QR Code → Opens /menu?table=4
+    App-&gt;&gt;App: Check localStorage for existing session
+    alt No Session Found
+        App-&gt;&gt;Phone: Show Onboarding Screen (Name + Phone)
+        Phone-&gt;&gt;App: Enters "Anand" + Phone (optional) → Taps "Start Dining"
+        App-&gt;&gt;API: POST /api/v1/customers/register {name, phone, table_id}
+        API-&gt;&gt;DB: INSERT INTO customers → Generate unique CUST-A4X7
+        API--&gt;&gt;App: {customer_id: "CUST-A4X7", session_token: "tok-xyz"}
+        App-&gt;&gt;App: Save to localStorage
+    else Session Exists
+        App-&gt;&gt;App: Load existing session from localStorage
+    end
+    App-&gt;&gt;Phone: Show Personalized Customer Tab ("Welcome, Anand!")
+\`\`\`
+
+---
+
+### Screen 2: Customer Personal Tab / Portal (Main Hub)
+
+**Route:** \`/customer/{customer_id}\`
+
+This is the customer's personal home screen after onboarding. It acts as a central hub.
+
+**UI Elements:**
+* **Header Banner:** \`"Anand | Table #4 | Bill: ₹0 | Kitchen: Normal (~15m)"\`
+* **Bottom Navigation Bar (5 tabs):**
+
+| Tab | Icon | Route | Function |
+|-----|------|-------|----------|
+| 🍽️ Menu | Fork+Knife | \`/menu\` | Browse dishes, View AR, Add to Cart |
+| 🛒 Cart | Shopping Bag | \`/cart\` | View running bill, AI recommendations |
+| 📦 Orders | Box | \`/orders\` | Track active orders live |
+| 💳 Pay | Credit Card | \`/pay\` | Pay anytime (before or after food) |
+| ⭐ Review | Star | \`/review\` | Submit review (enabled after payment) |
+
+* **Floating "+" Button (FAB):** Always visible. Tapping it takes the customer directly back to \`/menu\` to add more dishes to the same bill.
+
+---
+
+### Screen 3: Menu Grid & Dish Browsing (\`/menu\`)
+
+**UI Elements:**
+* **CategoryTabs:** Sticky horizontal scrollable bar — \`Starters | Mains | Desserts | Beverages\`
+* **DishCard (per item):**
+  * Dish photo thumbnail
+  * Name, Price (₹), Dietary badges (🟢 Veg, 🔴 Non-Veg, GF, Vegan)
+  * **"View in AR" button** (camera icon)
+  * **"Add +" button** (adds directly to cart)
+* **FuzzySearchBar:** Top search to filter dishes by name/ingredient/tag
+* **Kitchen Rush Indicator:** Subtle chip showing "Normal Rush" or "Peak Rush ~30m"
+
+---
+
+### Screen 4: AR Experience — "View on Your Table" (\`/menu/ar/{dish_id}\`)
+
+**UI Elements:**
+* **ARCanvas (\`&lt;model-viewer&gt;\`):** WebXR viewport. Taps "Place on Table" → phone camera opens → 3D dish model projected on real table surface at actual scale.
+* **Fallback 3D Viewer:** For phones without AR support → rotatable Three.js OrbitControls canvas.
+* **Controls:** Pinch to zoom, one-finger rotate, scale slider, reset button.
+* **Floating Action Button:** \`"Add to Bill — ₹450"\` — adds dish to cart directly from AR view.
+
+\`\`\`mermaid
+sequenceDiagram
+    participant Phone as Customer Phone
+    participant App as Next.js
+    participant API as FastAPI
+
+    Phone-&gt;&gt;App: Taps "View in AR" on Chicken Biryani card
+    App-&gt;&gt;API: GET /api/v1/dishes/{id}/assets?type=GLB_3D_MODEL
+    API--&gt;&gt;App: {glb_url: "/uploads/dishes/biryani.glb"}
+    App-&gt;&gt;App: Load model-viewer component with .glb URL
+    App--&gt;&gt;Phone: 3D Biryani model renders on screen
+    Phone-&gt;&gt;Phone: Taps "Place on Table" → Camera opens → AR projection
+    Phone-&gt;&gt;App: Taps "Add to Bill — ₹350"
+    App-&gt;&gt;App: Zustand store: cart.push(biryani) → Running total updates
+\`\`\`
+
+---
+
+### Screen 5: Cart & Running Bill (\`/cart\`)
+
+**UI Elements:**
+* **BillHeader:** \`"Anand's Running Bill | Table #4 | Total: ₹750"\`
+* **ItemList:** Each item shows:
+  * Dish name, unit price, quantity (with +/- buttons), special instructions input
+  * Swipe-left to remove
+* **Order Batches:** Items grouped by submission batch:
+  * \`Batch #1 (12:30 PM) — Served ✅\`
+  * \`Batch #2 (1:05 PM) — Cooking 🔥\`
+* **AI Recommendation Widget:** \`"Frequently Bought Together: Add Garlic Bread? ₹120"\` (powered by Apriori rules from \`rules.json\`)
+* **"Place Order" Button:** Submits current cart items to active order
+* **"+ Add More Dishes" Button:** Goes back to Menu (items stay in cart)
+
+**Multi-Order Appending Logic:**
+
+\`\`\`mermaid
+sequenceDiagram
+    participant Phone as Anand's Phone
+    participant App as Next.js App
+    participant API as FastAPI
+    participant DB as PostgreSQL
+
+    Note over Phone: First Order: Burger + Fries
+    Phone-&gt;&gt;App: Taps "Place Order"
+    App-&gt;&gt;API: POST /api/v1/orders/checkout {customer_id: "CUST-A4X7", table_id: 4, items: [Burger, Fries]}
+    API-&gt;&gt;DB: Create Order ORD-088 (Status: CONFIRMED, Total: ₹450)
+    API--&gt;&gt;App: {order_id: "ORD-088", eta: 18}
+    App-&gt;&gt;App: Save active_order_id = "ORD-088" to localStorage
+
+    Note over Phone: 30 mins later: Taps '+' FAB → Orders Ice Cream
+    Phone-&gt;&gt;App: Adds Ice Cream to cart → Taps "Place Order"
+    App-&gt;&gt;App: Detects active_order_id "ORD-088" in localStorage
+    App-&gt;&gt;API: POST /api/v1/orders/ORD-088/add-items {items: [Ice Cream]}
+    API-&gt;&gt;DB: Append Ice Cream to ORD-088 ORDER_ITEMS (Total: ₹550)
+    API--&gt;&gt;App: {order_id: "ORD-088", updated_total: ₹550}
+    Note over Phone: Same bill updated. No new Customer ID or Order ID created.
+\`\`\`
+
+---
+
+### Screen 6: Live Order Tracking (\`/orders\`)
+
+**UI Elements:**
+* **VerticalStepper (Framer Motion animated):**
+  * ⬜ \`CONFIRMED\` — "Order received by kitchen"
+  * 🟧 \`COOKING\` — "Chef is preparing your food"
+  * 🟩 \`READY\` — "Your food is ready! Heading to your table"
+  * ✅ \`SERVED\` — "Enjoy your meal!"
+* **AI Countdown Timer:** Circular animated timer showing remaining minutes (e.g., "~14 min left")
+* **Haptic Vibration:** Phone vibrates when status changes to \`READY\`
+* **Order Batches:** If multiple batches, each batch has its own stepper
+
+\`\`\`mermaid
+sequenceDiagram
+    participant Chef as Chef Tablet
+    participant API as FastAPI
+    participant Redis as Redis Pub/Sub
+    participant Phone as Anand's Phone
+
+    Chef-&gt;&gt;API: PATCH /api/v1/orders/ORD-088/status {new_status: "COOKING"}
+    API-&gt;&gt;Redis: PUBLISH ws:table:4 {status: "COOKING", progress: 50%}
+    Redis--&gt;&gt;Phone: WebSocket push
+    Phone-&gt;&gt;Phone: Stepper animates to COOKING (50%)
+
+    Chef-&gt;&gt;API: PATCH /api/v1/orders/ORD-088/status {new_status: "READY"}
+    API-&gt;&gt;Redis: PUBLISH ws:table:4 {status: "READY", progress: 100%}
+    Redis--&gt;&gt;Phone: WebSocket push
+    Phone-&gt;&gt;Phone: "Your food is READY!" + Vibration alert
+\`\`\`
+
+---
+
+### Screen 7: Payment — Before OR After Food (\`/pay\`)
+
+The customer can access this screen anytime — before food arrives (advance payment) or after eating (post-meal payment).
+
+**UI Elements:**
+* **BillSummary:** Complete itemized bill with tax breakdown
+* **PaymentMethodSelector:**
+  * 💳 **"Pay Online (Card / UPI)"** — Opens Stripe Elements embedded form
+  * 💵 **"Pay Cash at Table"** — Sends verification request to Manager
+
+**Two Payment Flow Paths:**
+
+\`\`\`mermaid
+sequenceDiagram
+    participant Phone as Customer Phone
+    participant App as Next.js App
+    participant API as FastAPI
+    participant Stripe as Stripe Gateway
+    participant Redis as Redis
+    participant Manager as Manager Dashboard
+
+    alt Path A: Online Payment (Stripe)
+        Phone-&gt;&gt;App: Taps "Pay Online"
+        App-&gt;&gt;API: POST /api/v1/payments/create-intent {order_id: "ORD-088"}
+        API-&gt;&gt;Stripe: Create PaymentIntent (₹550)
+        Stripe--&gt;&gt;API: {client_secret: "pi_xxx_secret_yyy"}
+        API--&gt;&gt;App: {client_secret}
+        App-&gt;&gt;App: Render Stripe Elements card form
+        Phone-&gt;&gt;Stripe: Enters card details → Confirms payment
+        Stripe-&gt;&gt;API: Webhook: payment_intent.succeeded
+        API-&gt;&gt;API: Update PAYMENTS → SUCCESS, ORDERS → PAID
+        API-&gt;&gt;Redis: PUBLISH ws:table:4 {status: "PAID"}
+        Redis--&gt;&gt;Phone: WebSocket: Order PAID
+        App--&gt;&gt;Phone: Show "Payment Successful ✅" → Open Review Modal
+    else Path B: Cash Payment
+        Phone-&gt;&gt;App: Taps "Pay Cash"
+        App-&gt;&gt;API: POST /api/v1/payments/request-cash {order_id: "ORD-088"}
+        API-&gt;&gt;Redis: PUBLISH ws:admin/crowd {event: "CASH_REQUEST", table: 4, amount: ₹550}
+        Redis--&gt;&gt;Manager: 🔔 Alert: "Table 4 Cash Payment ₹550 — Verify?"
+        App--&gt;&gt;Phone: Show "Waiting for Manager to confirm cash..."
+        Manager-&gt;&gt;Manager: Collects ₹550 cash from Anand
+        Manager-&gt;&gt;API: POST /api/v1/admin/payments/verify-cash {order_id: "ORD-088"}
+        API-&gt;&gt;API: Update PAYMENTS → SUCCESS, ORDERS → PAID
+        API-&gt;&gt;Redis: PUBLISH ws:table:4 {status: "PAID"}
+        Redis--&gt;&gt;Phone: WebSocket: Payment Verified!
+        App--&gt;&gt;Phone: Show "Payment Successful ✅" → Open Review Modal
+    end
+\`\`\`
+
+---
+
+### Screen 8: 5-Star Review Modal
+
+**Trigger:** Automatically pops up after payment is confirmed (via WebSocket).
+
+**UI Elements:**
+* **Star Rating:** 5 animated stars (Framer Motion scale bounce on tap)
+* **Comment TextArea:** Optional feedback text
+* **"Submit Review" Button**
+* **"Skip" Link:** Dismisses without submitting
+
+---
+
+## 5. Management Dashboard (Admin Side)
+
+### Admin Route Map:
+
+\`\`\`mermaid
+graph TD
+    A[Admin Login /admin/login] --&gt;|JWT Token| B[Admin Dashboard /admin]
+    B --&gt; C[Menu & Asset Manager /admin/menu]
+    B --&gt; D[Kitchen Orders Kanban /admin/kitchen]
+    B --&gt; E[Payment Verification Panel /admin/payments]
+    B --&gt; F[Crowd Control & Floor Plan /admin/crowd]
+\`\`\`
+
+---
+
+### Admin View 1: Menu & Asset Manager (\`/admin/menu\`)
+
+**UI Elements:**
+* **DishForm:** Name, Description, Price, Category (dropdown), Base Prep Time, Ingredients text
+* **AssetUploader:** Drag-and-drop zone for \`.jpg\` and \`.glb\` files with progress bar
+* **NutritionPreview:** After save, auto-shows calculated Protein/Carbs/Fat/Calories (from rule engine)
+* **DishTable:** Sortable, filterable table with Toggle Availability switch, Edit/Delete buttons
+
+---
+
+### Admin View 2: Kitchen Orders Kanban (\`/admin/kitchen\`)
+
+**UI Elements:**
+* **KanbanBoard:** 4 columns — \`CONFIRMED | COOKING | READY | SERVED\`
+* **OrderCard:** Shows Table #, Customer Name, Items, ETA countdown
+* **Drag & Drop:** Chef drags card from CONFIRMED → COOKING → READY
+* **AI Priority Badges:** 🟢 Normal | 🟡 High Rush | 🔴 Overdue (flashing)
+* **Station Filter Tabs:** Grill | Starters | Beverages | Mains
+
+---
+
+### Admin View 3: Payment Verification Panel (\`/admin/payments\`)
+
+**UI Elements:**
+* **PendingCashTable:** Real-time flashing rows for tables requesting cash verification
+  * Columns: Table #, Customer Name, Amount Due, Time Elapsed
+  * Green **"✅ Confirm Cash Received"** button per row
+* **OnlinePaymentsFeed:** Auto-verified Stripe transactions with Txn IDs
+* **DailyRevenueSummary:** Total Cash + Total Online = Grand Total
+
+\`\`\`mermaid
+sequenceDiagram
+    participant Manager as Manager Dashboard
+    participant API as FastAPI
+    participant Redis as Redis
+    participant Phone as Customer Phone
+
+    Note over Manager: Table 4 Cash Payment Request Arrives
+    Redis--&gt;&gt;Manager: Alert row flashes: "Table 4 | Anand | ₹550"
+    Manager-&gt;&gt;Manager: Physically collects ₹550 cash from Anand
+    Manager-&gt;&gt;API: POST /api/v1/admin/payments/verify-cash {order_id: "ORD-088"}
+    API-&gt;&gt;API: PAYMENTS.status = SUCCESS, ORDERS.status = PAID
+    API-&gt;&gt;Redis: PUBLISH ws:table:4 {status: "PAID"}
+    Redis--&gt;&gt;Phone: Anand's phone shows "Payment Verified ✅"
+    Phone-&gt;&gt;Phone: Review Modal auto-opens
+    API--&gt;&gt;Manager: Row turns green: "Table 4 — PAID ✅ (Cash)"
+\`\`\`
+
+---
+
+### Admin View 4: Crowd Control, Live Floor Plan & Table Status Lifecycle (\`/admin/crowd\`)
+
+**Interactive Visual Floor Plan Map (20+ Tables):**
+
+Each table on the floor plan grid is a clickable tile that changes color automatically based on real-time status updates from the backend WebSocket (\`ws:admin/crowd\`):
+
+| Color | Status | Meaning | Triggered By |
+|-------|--------|---------|-------------|
+| ⚪ White | **EMPTY** | Table is clean and available for next customer | Manager marks table as cleaned after customer leaves |
+| 🔵 Blue | **OCCUPIED / BROWSING** | Customer has scanned QR and is browsing menu | Auto: When \`POST /customers/register\` is called with \`table_id\` |
+| 🟠 Orange | **FOOD COOKING** | At least one order item is being prepared in kitchen | Auto: When chef moves any order to \`COOKING\` status |
+| 🟢 Green | **FOOD SERVED / DINING** | All items served, customer is eating | Auto: When all order batches reach \`SERVED\` status |
+| 🟣 Purple | **AWAITING PAYMENT** | Customer has finished eating and is ready to pay | Auto: When customer opens Payment screen OR all items served for 10+ mins |
+| 🟡 Yellow (Flashing) | **CASH VERIFICATION REQUESTED** | Customer tapped "Pay Cash" — Manager must physically verify | Auto: When \`POST /payments/request-cash\` is called |
+
+**Table Status Lifecycle State Machine:**
+
+\`\`\`mermaid
+stateDiagram-v2
+    [*] --&gt; EMPTY: Table cleaned
+    EMPTY --&gt; OCCUPIED_BROWSING: Customer scans QR & registers
+    OCCUPIED_BROWSING --&gt; FOOD_COOKING: First order placed
+    FOOD_COOKING --&gt; FOOD_SERVED: All items marked SERVED by chef
+    FOOD_SERVED --&gt; AWAITING_PAYMENT: Customer opens Pay screen
+    AWAITING_PAYMENT --&gt; CASH_VERIFICATION: Customer selects "Pay Cash"
+    AWAITING_PAYMENT --&gt; PAID: Online payment auto-verified (Stripe)
+    CASH_VERIFICATION --&gt; PAID: Manager taps "Confirm Cash Received"
+    PAID --&gt; EMPTY: Manager taps "Clear Table" (reset for next customer)
+
+    FOOD_COOKING --&gt; FOOD_COOKING: Customer adds more items via '+' button
+    FOOD_SERVED --&gt; FOOD_COOKING: Customer re-orders via '+' button (new batch starts cooking)
+\`\`\`
+
+**Management Crowd Control Sequence:**
+
+\`\`\`mermaid
+sequenceDiagram
+    participant WS as WebSocket ws:admin/crowd
+    participant Manager as Manager Dashboard
+    participant API as FastAPI Backend
+    participant Redis as Redis Cache
+    participant Customers as All Customer Phones
+
+    Note over WS, Manager: 20+ Table Floor Plan Live Updates
+    WS--&gt;&gt;Manager: Table 4 status: OCCUPIED (Blue)
+    WS--&gt;&gt;Manager: Table 7 status: COOKING (Orange)
+    WS--&gt;&gt;Manager: Table 12 status: CASH_VERIFY (Yellow Flashing)
+
+    Note over Manager: Peak Rush Detected (15 orders in 5 mins)
+    Manager-&gt;&gt;API: POST /admin/crowd/toggle-rush-mode {enabled: true, buffer: 10}
+    API-&gt;&gt;Redis: SET rush_mode:active = true
+    API-&gt;&gt;Redis: PUBLISH ws:public {rush_level: "PEAK"}
+    Redis--&gt;&gt;Customers: All customer headers update: "Kitchen Peak Rush (~30m)"
+
+    Note over Manager: Grill Station Overloaded
+    Manager-&gt;&gt;API: POST /admin/crowd/pause-orders {duration_min: 10}
+    API-&gt;&gt;Redis: SET order_throttle:active = true (TTL 10m)
+    Customers-&gt;&gt;API: Tries to place order
+    API--&gt;&gt;Customers: "Kitchen is preparing active orders. Resume in 8 mins."
+\`\`\`
+
+**Additional Crowd Control UI Elements:**
+* **Rush Mode Toggle:** Switch to activate "+10 min ETA buffer" for all customers during peak hours
+* **Order Pause Button:** Temporarily halt new incoming orders for 10 min during kitchen overload
+* **Station Load Dashboard:** Live item count per station (Grill: 14, Starters: 5, Bar: 2)
+* **Waiter Alert System:** Audio chime + toast notification when Table food is READY or cash verification is requested
+* **"Clear Table" Button:** After customer pays and leaves, Manager taps this to reset table to ⚪ EMPTY for the next customer
+
+---
+
+## 6. State Management Architecture (Zustand Store)
+
+\`\`\`mermaid
+graph TD
+    subgraph "Zustand Global Store (Persisted to localStorage)"
+        A[sessionState] --&gt;|customer_id| B[CUST-A4X7]
+        A --&gt;|session_token| C[tok-xyz]
+        A --&gt;|name| D[Anand]
+        A --&gt;|table_id| E[4]
+        A --&gt;|active_order_id| F[ORD-088]
+        
+        G[cartState] --&gt;|items array| H[Burger, Fries, Ice Cream]
+        G --&gt;|running_total| I[₹550]
+        
+        J[orderState] --&gt;|status| K[COOKING]
+        J --&gt;|eta_remaining| L[14 min]
+        J --&gt;|batches| M[Batch 1: Served, Batch 2: Cooking]
+    end
+\`\`\`
+
+**Key Rule:** When the customer taps the \`+\` FAB button, the app reads \`active_order_id\` from Zustand. If it exists, new items are APPENDED to that order. A new \`customer_id\` or \`order_id\` is NEVER created during the same table session.
+
+---
+
+&gt; [!IMPORTANT]
+&gt; **Summary of All Logic Guarantees**
+&gt; 1. **Unique Customer ID:** Created once on QR scan onboarding (Name required, Phone optional). Stored in localStorage. Never duplicated.
+&gt; 2. **"+" Re-Order Flow:** Floating Action Button always visible. Tapping it takes customer back to Menu. New items append to the SAME active bill (same \`order_id\`).
+&gt; 3. **Payment Flexibility:** Customer can pay BEFORE food arrives (advance) or AFTER food is served (post-meal). Both paths lead to the same Review Modal.
+&gt; 4. **Dual Payment Verification:** Online = Auto-verified by Stripe webhook. Cash = Manager must tap "Confirm Cash Received" in Admin Panel → triggers customer's "Payment Verified" screen.
+&gt; 5. **Crowd Handling:** Rush Mode (+10m buffer), Order Pause (10m halt), Station Load Filtering, Waiter Alert Push system.
+</script>
+    <script type="module">
+        import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+        mermaid.initialize({ startOnLoad: false, theme: 'default' });
+        window.onload = async function() {
+            const raw = document.getElementById('raw-md').textContent;
+            const renderer = new marked.Renderer();
+            renderer.code = function(code, lang) {
+                if (lang === 'mermaid') return '<div class="mermaid">' + code + '</div>';
+                return '<pre><code>' + code + '</code></pre>';
+            };
+            document.getElementById('content').innerHTML = marked.parse(raw, { renderer: renderer });
+            await mermaid.run({ querySelector: '.mermaid' });
+        }
+    </script>
+</body>
+</html>

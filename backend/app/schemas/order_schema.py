@@ -1,0 +1,66 @@
+"""Order checkout, append-items, and tracking schemas."""
+
+import uuid
+from decimal import Decimal
+from datetime import datetime
+from pydantic import BaseModel, Field
+
+
+class OrderItemIn(BaseModel):
+    dish_id: uuid.UUID
+    quantity: int = Field(1, gt=0)
+    special_notes: str | None = None
+
+
+class OrderCheckout(BaseModel):
+    customer_id: uuid.UUID
+    table_id: int = Field(..., gt=0)
+    items: list[OrderItemIn] = Field(..., min_length=1)
+    notes: str | None = None
+
+
+class OrderAppendItems(BaseModel):
+    customer_id: uuid.UUID
+    items: list[OrderItemIn] = Field(..., min_length=1)
+
+
+class OrderStatusUpdate(BaseModel):
+    new_status: str = Field(..., pattern="^(COOKING|READY|SERVED)$")
+
+
+# ---------- Response Schemas ----------
+class OrderItemOut(BaseModel):
+    id: uuid.UUID
+    dish_id: uuid.UUID
+    dish_name: str | None = None
+    quantity: int
+    unit_price: Decimal
+    subtotal: Decimal
+    special_notes: str | None
+
+    model_config = {"from_attributes": True}
+
+
+class OrderResponse(BaseModel):
+    id: uuid.UUID
+    customer_id: uuid.UUID
+    table_id: int
+    status: str
+    batch_number: int
+    total_amount: Decimal
+    ai_predicted_eta_min: int | None
+    items: list[OrderItemOut] = []
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class OrderTrackResponse(BaseModel):
+    order_id: uuid.UUID
+    status: str
+    ai_predicted_eta_min: int | None
+    cooking_started_at: datetime | None
+    ready_at: datetime | None
+    served_at: datetime | None
+    total_amount: Decimal
+    items: list[OrderItemOut] = []

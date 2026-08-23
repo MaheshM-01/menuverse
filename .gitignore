@@ -1,0 +1,40 @@
+# Node dependencies
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Production build outputs
+dist/
+dist-ssr/
+*.local
+
+# Python cache & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+
+# Environment variables
+.env
+.env.production
+.env.development
+
+# Media & Temporary files
+.tempmediaStorage/
+/*.glb
+backend/public/models_3d/
+frontend/public/models_3d/*.glb
+!frontend/public/models_3d/*-optimized.glb
+plan/*.pdf
+*.mp4
+*.log
+
+# IDE & OS files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

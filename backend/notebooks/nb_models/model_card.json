@@ -1,0 +1,35 @@
+{
+  "model_name": "Restaurant Wait-Time Predictor",
+  "version": "4.0-PROD",
+  "author": "Senior ML Engineer",
+  "date": "2026-08-06",
+  "intended_use": "Predict kitchen wait time for incoming restaurant orders",
+  "training_data": "11,179 orders",
+  "features": [
+    "queue_active_orders",
+    "total_items_count",
+    "max_prep_time_min",
+    "hour_of_day",
+    "day_of_week",
+    "is_weekend",
+    "is_rush_hour",
+    "items_x_prep",
+    "queue_x_items"
+  ],
+  "target": "actual_wait_time_min",
+  "performance": {
+    "r2": 0.9912,
+    "rmse_min": 0.9991,
+    "mae_min": 0.7985,
+    "mape": 2.53
+  },
+  "limitations": [
+    "Predictions assume kitchen staffing levels consistent with training period",
+    "Does not account for equipment failures or supply shortages",
+    "Accuracy degrades for menu items not seen in training"
+  ],
+  "ethical_considerations": [
+    "Do not use to penalize kitchen staff \u2014 use for capacity planning only",
+    "Customer-facing estimates should include safety buffer"
+  ]
+}

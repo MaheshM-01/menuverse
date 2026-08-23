@@ -1,0 +1,83 @@
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import CustomerLayout from "./layouts/CustomerLayout";
+import AdminLayout from "./layouts/AdminLayout";
+import TenantCustomerLayout from "./layouts/TenantCustomerLayout";
+
+import LandingPage from "./pages/LandingPage";
+import TenantLandingPage from "./pages/TenantLandingPage";
+import MenuPage from "./pages/customer/MenuPage";
+import CartPage from "./pages/customer/CartPage";
+import OrdersPage from "./pages/customer/OrdersPage";
+import PayPage from "./pages/customer/PayPage";
+import ReviewPage from "./pages/customer/ReviewPage";
+
+import LoginPage from "./pages/admin/LoginPage";
+import FloorPlanPage from "./pages/admin/FloorPlanPage";
+import KitchenPage from "./pages/admin/KitchenPage";
+import PaymentsPage from "./pages/admin/PaymentsPage";
+import MenuManagerPage from "./pages/admin/MenuManagerPage";
+import AnalyticsDashboardPage from "./pages/admin/AnalyticsDashboardPage";
+import CustomerCRMPage from "./pages/admin/CustomerCRMPage";
+import SuperAdminDashboard from "./pages/admin/SuperAdminDashboard";
+import QRManagementPage from "./pages/admin/QRManagementPage";
+import OffersManagementPage from "./pages/admin/OffersManagementPage";
+
+import SaaSPlatformLandingPage from "./pages/SaaSPlatformLandingPage";
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        {/* Root URL: B2B SaaS Restaurant Platform Home Page */}
+        <Route path="/" element={<SaaSPlatformLandingPage />} />
+
+        {/* Legacy QR Onboarding (no tenant) */}
+        <Route path="/menu" element={<LandingPage />} />
+
+        {/* ===== TENANT-SCOPED CUSTOMER FLOW ===== */}
+        {/* Master QR / Table Landing */}
+        <Route path="/r/:slug" element={<TenantLandingPage />} />
+        <Route path="/r/:slug/table/:tableId" element={<TenantLandingPage />} />
+
+        {/* Tenant Customer Pages: /r/grand-palace-hotel/menu, /cart, etc */}
+        <Route path="/r/:slug" element={<TenantCustomerLayout />}>
+          <Route path="menu" element={<MenuPage />} />
+          <Route path="cart" element={<CartPage />} />
+          <Route path="orders" element={<OrdersPage />} />
+          <Route path="pay" element={<PayPage />} />
+          <Route path="review" element={<ReviewPage />} />
+        </Route>
+
+        {/* Legacy Customer Flow (no tenant) */}
+        <Route path="/customer" element={<CustomerLayout />}>
+          <Route path="menu" element={<MenuPage />} />
+          <Route path="cart" element={<CartPage />} />
+          <Route path="orders" element={<OrdersPage />} />
+          <Route path="pay" element={<PayPage />} />
+          <Route path="review" element={<ReviewPage />} />
+        </Route>
+
+        {/* Admin Login */}
+        <Route path="/admin/login" element={<LoginPage />} />
+
+        {/* Admin Dashboard */}
+        <Route path="/admin" element={<AdminLayout />}>
+          <Route index element={<FloorPlanPage />} />
+          <Route path="kitchen" element={<KitchenPage />} />
+          <Route path="payments" element={<PaymentsPage />} />
+          <Route path="menu-manager" element={<MenuManagerPage />} />
+          <Route path="analytics" element={<AnalyticsDashboardPage />} />
+          <Route path="customers" element={<CustomerCRMPage />} />
+          <Route path="qr-codes" element={<QRManagementPage />} />
+          <Route path="offers" element={<OffersManagementPage />} />
+        </Route>
+
+        {/* CEO Super Admin Dashboard */}
+        <Route path="/super-admin" element={<SuperAdminDashboard />} />
+
+        {/* Fallback */}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}
