@@ -168,15 +168,23 @@ export default function ModelViewerAR({ dish, onClose, onAddToCart }: ModelViewe
           <div className="flex items-center p-1 rounded-2xl bg-black/80 backdrop-blur-md border border-white/15 shadow-xl">
             <button
               onClick={() => setShowCameraAR(false)}
-              className="px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all bg-gradient-to-r from-amber-500 to-orange-500 text-black shadow-md shadow-amber-500/20 cursor-pointer"
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+                !showCameraAR
+                  ? "bg-gradient-to-r from-amber-500 to-orange-500 text-black shadow-md shadow-amber-500/20"
+                  : "text-slate-300 hover:text-white"
+              }`}
             >
               📦 3D Mode
             </button>
             <button
               onClick={() => setShowCameraAR(true)}
-              className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-slate-300 hover:text-amber-400 transition-all flex items-center gap-1.5 cursor-pointer"
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 cursor-pointer ${
+                showCameraAR
+                  ? "bg-gradient-to-r from-amber-500 to-orange-500 text-black shadow-md shadow-amber-500/20"
+                  : "text-slate-300 hover:text-amber-400"
+              }`}
             >
-              <Camera size={14} className="text-amber-400" />
+              <Camera size={14} className={showCameraAR ? "text-black" : "text-amber-400"} />
               <span>📷 AR Mode</span>
             </button>
           </div>
