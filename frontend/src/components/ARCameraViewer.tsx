@@ -306,10 +306,12 @@ export default function ARCameraViewer({ dish, onClose, onAddToCart }: ARCameraV
     foodGroup.scale.set(0.001, 0.001, 0.001);
     scene.add(foodGroup);
 
-    // AR Table Surface Reticle (Target Scanning Ring)
+    // AR Table Surface Reticle (Compact Target Scanning Ring for 8.3" x 11.7" A4 Surface)
     const reticleGroup = new THREE.Group();
     reticleGroupRef.current = reticleGroup;
-    const reticleGeo = new THREE.RingGeometry(1.0, 1.2, 48);
+
+    // Precision 20cm Reticle Ring (Fits inside A4 8.3" x 11.7" place mat)
+    const reticleGeo = new THREE.RingGeometry(0.10, 0.12, 32);
     const reticleMat = new THREE.MeshBasicMaterial({
       color: 0xf59e0b,
       side: THREE.DoubleSide,
@@ -320,11 +322,26 @@ export default function ARCameraViewer({ dish, onClose, onAddToCart }: ARCameraV
     reticleMesh.rotation.x = Math.PI / 2;
     reticleGroup.add(reticleMesh);
 
-    const innerDotGeo = new THREE.CircleGeometry(0.12, 32);
+    // Inner Target Dot (2cm)
+    const innerDotGeo = new THREE.CircleGeometry(0.02, 16);
     const innerDotMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
     const innerDotMesh = new THREE.Mesh(innerDotGeo, innerDotMat);
     innerDotMesh.rotation.x = Math.PI / 2;
     reticleGroup.add(innerDotMesh);
+
+    // Subtle A4 Place Mat Wireframe Outline (0.21m x 0.297m = 8.3" x 11.7")
+    const a4OutlineGeo = new THREE.EdgesGeometry(new THREE.PlaneGeometry(0.21, 0.297));
+    const a4OutlineMat = new THREE.LineDashedMaterial({
+      color: 0xf59e0b,
+      dashSize: 0.02,
+      gapSize: 0.01,
+      transparent: true,
+      opacity: 0.4,
+    });
+    const a4OutlineMesh = new THREE.LineSegments(a4OutlineGeo, a4OutlineMat);
+    a4OutlineMesh.computeLineDistances();
+    a4OutlineMesh.rotation.x = Math.PI / 2;
+    reticleGroup.add(a4OutlineMesh);
 
     reticleGroup.position.set(0, -0.3, 0);
     scene.add(reticleGroup);
@@ -341,11 +358,11 @@ export default function ARCameraViewer({ dish, onClose, onAddToCart }: ARCameraV
       const pitch = THREE.MathUtils.degToRad(e.beta);
       const roll = THREE.MathUtils.degToRad(e.gamma);
 
-      const radius = 6.0 / Math.max(0.4, scaleRef.current);
+      const radius = 1.2 / Math.max(0.4, scaleRef.current);
       const clampedPitch = THREE.MathUtils.clamp(pitch, 0.15, Math.PI / 2 - 0.05);
 
       camera.position.x = foodGroup.position.x + radius * Math.sin(clampedPitch) * Math.sin(alpha + roll);
-      camera.position.y = foodGroup.position.y + radius * Math.cos(clampedPitch) + 0.8;
+      camera.position.y = foodGroup.position.y + radius * Math.cos(clampedPitch) + 0.3;
       camera.position.z = foodGroup.position.z + radius * Math.sin(clampedPitch) * Math.cos(alpha + roll);
       camera.lookAt(foodGroup.position);
     };
@@ -399,9 +416,9 @@ export default function ARCameraViewer({ dish, onClose, onAddToCart }: ARCameraV
         orbitTheta -= deltaX * 0.008;
         orbitPhi = THREE.MathUtils.clamp(orbitPhi - deltaY * 0.008, 0.15, Math.PI / 2 - 0.05);
 
-        const radius = 6.0 / Math.max(0.4, scaleRef.current);
+        const radius = 1.2 / Math.max(0.4, scaleRef.current);
         camera.position.x = foodGroup.position.x + radius * Math.sin(orbitPhi) * Math.sin(orbitTheta);
-        camera.position.y = foodGroup.position.y + radius * Math.cos(orbitPhi) + 0.8;
+        camera.position.y = foodGroup.position.y + radius * Math.cos(orbitPhi) + 0.3;
         camera.position.z = foodGroup.position.z + radius * Math.sin(orbitPhi) * Math.cos(orbitTheta);
         camera.lookAt(foodGroup.position);
       } else if (isDragging) {

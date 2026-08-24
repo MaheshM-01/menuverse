@@ -89,6 +89,37 @@ export function getGLBModelPath(dishName: string): string | null {
   return "/models_3d/roast_chicken-optimized.glb";
 }
 
+/**
+ * Normalizes 3D food model bounding box:
+ * 1. Centers mesh X & Z pivot points at local (0, 0, 0) — eliminates corner offset rendering.
+ * 2. Aligns bottom Y vertex to Y=0 so plate sits flat on tabletop surfaces.
+ * 3. Normalizes dish plate diameter to 0.20m (20cm), fitting inside 8.3" x 11.7" A4 place mats.
+ */
+export function normalizeAndCenterModel(model: THREE.Object3D, targetDiameter: number = 0.20): THREE.Box3 {
+  model.updateMatrixWorld(true);
+
+  const box = new THREE.Box3().setFromObject(model);
+  const size = new THREE.Vector3();
+  box.getSize(size);
+
+  const maxDim = Math.max(size.x, size.y, size.z);
+  if (maxDim > 0 && isFinite(maxDim)) {
+    const scale = targetDiameter / maxDim;
+    model.scale.set(scale, scale, scale);
+  }
+
+  model.updateMatrixWorld(true);
+  const scaledBox = new THREE.Box3().setFromObject(model);
+  const scaledCenter = new THREE.Vector3();
+  scaledBox.getCenter(scaledCenter);
+
+  model.position.x -= scaledCenter.x;
+  model.position.z -= scaledCenter.z;
+  model.position.y -= scaledBox.min.y;
+
+  return scaledBox;
+}
+
 // Load real 3D GLB Model into a Three.js Group (Direct 3D GLB loading)
 export function loadGLBFoodModel(
   dishName: string,
@@ -128,30 +159,17 @@ export function loadGLBFoodModel(
           }
         });
 
-        // 2. Compute initial bounding box
-        const box = new THREE.Box3().setFromObject(model);
-        const size = new THREE.Vector3();
-        box.getSize(size);
-
-        // 3. Standardize dish scale to 3.0 units max dimension
-        const maxDim = Math.max(size.x, size.y, size.z);
-        const scale = maxDim > 0 && isFinite(maxDim) ? 3.0 / maxDim : 1.0;
-        model.scale.set(scale, scale, scale);
-
-        // 4. Recompute bounding box after scaling for perfect centering & floor alignment
-        const scaledBox = new THREE.Box3().setFromObject(model);
-        const scaledCenter = new THREE.Vector3();
-        scaledBox.getCenter(scaledCenter);
-
-        model.position.x = -scaledCenter.x;
-        model.position.z = -scaledCenter.z;
-        model.position.y = -scaledBox.min.y + 0.1; // Sits on top of ceramic plate
+        // 2. Auto-center pivot and normalize plate size to 0.20m (20cm)
+        normalizeAndCenterModel(model, 0.20);
 
         if (isGenerated) {
           containerGroup.userData.isAIGenerated = true;
         }
 
         containerGroup.add(model);
+        if (onLoaded) {
+          onLoaded(containerGroup);
+        }
       },
       undefined,
       (error) => {

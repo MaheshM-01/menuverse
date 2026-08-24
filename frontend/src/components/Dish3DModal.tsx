@@ -77,6 +77,8 @@ export default function Dish3DModal({ dish, onClose, onAddToCart }: Dish3DModalP
               camera-controls
               touch-action="pan-y"
               auto-rotate={autoRotate}
+              bounds="tight"
+              camera-orbit="0deg 75deg 105%"
               shadow-intensity="1.5"
               shadow-softness="0.8"
               exposure="1.1"
