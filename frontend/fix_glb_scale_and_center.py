@@ -116,7 +116,7 @@ def main():
     for filename in files:
         filepath = os.path.join(models_dir, filename)
         if os.path.exists(filepath):
-            rescale_and_center_glb(filepath, target_diameter=0.20)
+            rescale_and_center_glb(filepath, target_diameter=1.0)
         else:
             print(f"File not found: {filepath}")
 

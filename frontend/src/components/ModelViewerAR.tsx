@@ -216,7 +216,9 @@ export default function ModelViewerAR({ dish, onClose, onAddToCart }: ModelViewe
           ar-modes={arModes}
           ar-placement="floor"
           ar-scale="fixed"
+          scale="0.2 0.2 0.2"
           bounds="tight"
+          field-of-view="30deg"
           camera-orbit="0deg 75deg 105%"
           quick-look-browsers="safari chrome"
           camera-controls
