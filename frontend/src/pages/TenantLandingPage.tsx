@@ -46,12 +46,12 @@ export default function TenantLandingPage() {
 
   const { isRegistered, tenant_slug, setSession } = useSessionStore();
 
-  // If already registered for this tenant, redirect
+  // Reset prior session stores on landing mount so QR code / table visits always start fresh!
   useEffect(() => {
-    if (isRegistered && tenant_slug === slug) {
-      navigate(`/r/${slug}/menu`, { replace: true });
-    }
-  }, [isRegistered, tenant_slug, slug, navigate]);
+    useSessionStore.getState().clearSession();
+    useOrderStore.getState().clearOrder();
+    useCartStore.getState().clearCart();
+  }, []);
 
   // Resolve tenant from slug
   useEffect(() => {
