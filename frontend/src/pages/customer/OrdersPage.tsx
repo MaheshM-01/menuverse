@@ -242,7 +242,16 @@ export default function OrdersPage() {
 
       {/* ---- Order Status Stepper ---- */}
       <div className="glass rounded-2xl p-5 border border-purple-500/20 shadow-xl">
-        <h2 className="text-base font-bold mb-4 text-white">Order Preparation Status</h2>
+        <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
+          <h2 className="text-base font-bold text-white">Order Preparation Status</h2>
+          <button
+            onClick={() => navigate(tenant_slug ? `/r/${tenant_slug}/menu` : "/menu")}
+            className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:scale-105 text-white font-bold text-xs cursor-pointer shadow-lg shadow-purple-500/25 flex items-center gap-1.5 transition-all"
+          >
+            <Plus size={14} strokeWidth={3} />
+            <span>+ Add More Dishes</span>
+          </button>
+        </div>
         <div className="space-y-0">
           {steps.map((step, index) => {
             const isCompleted = index < currentStepIndex;
@@ -290,26 +299,29 @@ export default function OrdersPage() {
       </div>
 
       {/* ---- Order Items ---- */}
-      {trackData && trackData.items.length > 0 && (
+      {trackData && trackData.items && trackData.items.length > 0 && (
         <div className="glass rounded-2xl p-4 border border-white/10 shadow-xl">
           <h3 className="text-xs font-semibold mb-2.5 flex items-center gap-1.5 text-gray-300">
             <Clock size={13} />
             Ordered Items ({trackData.items.length})
           </h3>
           <div className="space-y-1.5">
-            {trackData.items.map((item) => (
-              <div key={item.id} className="flex items-center justify-between py-1.5 border-b border-white/5 text-xs">
-                <div>
-                  <p className="font-medium text-white">{item.dish_name || "Dish"}</p>
-                  <p className="text-[10px] text-gray-400">Qty: {item.quantity}</p>
+            {trackData.items.map((item, idx) => {
+              const subtotalNum = typeof item.subtotal === "number" ? item.subtotal : (parseFloat(item.subtotal as any) || 0);
+              return (
+                <div key={item.id || idx} className="flex items-center justify-between py-1.5 border-b border-white/5 text-xs">
+                  <div>
+                    <p className="font-medium text-white">{item.dish_name || "Dish"}</p>
+                    <p className="text-[10px] text-gray-400">Qty: {item.quantity}</p>
+                  </div>
+                  <p className="font-semibold text-white">Rs. {subtotalNum.toFixed(0)}</p>
                 </div>
-                <p className="font-semibold text-white">Rs. {parseFloat(item.subtotal).toFixed(0)}</p>
-              </div>
-            ))}
+              );
+            })}
             <div className="flex items-center justify-between pt-2 mt-1 border-t border-white/10 text-xs">
-              <p className="font-bold text-gray-300">Subtotal</p>
+              <p className="font-bold text-gray-300">Total Active Bill</p>
               <p className="font-extrabold text-emerald-400 text-sm">
-                Rs. {parseFloat(trackData.total_amount).toFixed(0)}
+                Rs. {(typeof trackData.total_amount === "number" ? trackData.total_amount : (parseFloat(trackData.total_amount as any) || 0)).toFixed(0)}
               </p>
             </div>
           </div>
