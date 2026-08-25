@@ -69,38 +69,58 @@ export default function OrdersPage() {
   const [etaCountdown, setEtaCountdown] = useState<number | null>(eta_remaining);
   const [loadingTrack, setLoadingTrack] = useState(true);
 
-  // Load order details
+  // Load order details — with automatic Table Order Recovery!
   useEffect(() => {
     const oid = order_id || active_order_id;
-    if (oid) {
-      loadOrderTrack(oid);
-    } else {
-      setLoadingTrack(false);
-      setTrackData(null);
-    }
-  }, [order_id, active_order_id]);
+    const activeTable = table_id || 1;
 
-  const loadOrderTrack = async (oid: string) => {
-    setLoadingTrack(true);
-    try {
-      const data = (await orderApi.track(oid)) as OrderTrackResponse;
-      if (data && data.order_id) {
-        setTrackData(data);
-        updateStatus(data.status as "CONFIRMED" | "COOKING" | "READY" | "SERVED");
-        if (data.ai_predicted_eta_min) {
-          setEtaCountdown(data.ai_predicted_eta_min);
+    const fetchOrder = async () => {
+      setLoadingTrack(true);
+      if (oid) {
+        try {
+          const data = (await orderApi.track(oid)) as OrderTrackResponse;
+          if (data && data.order_id) {
+            setTrackData(data);
+            updateStatus(data.status as "CONFIRMED" | "COOKING" | "READY" | "SERVED");
+            if (data.ai_predicted_eta_min) {
+              setEtaCountdown(data.ai_predicted_eta_min);
+            }
+            setLoadingTrack(false);
+            return;
+          }
+        } catch {
+          // Single order track failed — fallback to table recovery below
         }
-      } else {
-        // Invalid order data
-        clearStaleOrder();
       }
-    } catch {
-      // Order not found or backend restarted — clear stale state
-      clearStaleOrder();
-    } finally {
-      setLoadingTrack(false);
-    }
-  };
+
+      // Fallback: Query active order for this Table #
+      try {
+        const tableData = (await orderApi.getActiveTableOrder(activeTable)) as OrderTrackResponse;
+        if (tableData && tableData.order_id) {
+          setTrackData(tableData);
+          setActiveOrderId(tableData.order_id);
+          useOrderStore.getState().setOrder({
+            order_id: tableData.order_id,
+            status: tableData.status as "CONFIRMED",
+            eta: tableData.ai_predicted_eta_min,
+            total: typeof tableData.total_amount === "string" ? parseFloat(tableData.total_amount) : (tableData.total_amount || 0),
+          });
+          updateStatus(tableData.status as "CONFIRMED" | "COOKING" | "READY" | "SERVED");
+          if (tableData.ai_predicted_eta_min) {
+            setEtaCountdown(tableData.ai_predicted_eta_min);
+          }
+        } else {
+          clearStaleOrder();
+        }
+      } catch {
+        clearStaleOrder();
+      } finally {
+        setLoadingTrack(false);
+      }
+    };
+
+    fetchOrder();
+  }, [order_id, active_order_id, table_id]);
 
   const clearStaleOrder = () => {
     clearOrder();

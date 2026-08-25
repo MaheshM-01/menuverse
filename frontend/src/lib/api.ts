@@ -92,6 +92,10 @@ class ApiClient {
     return this.request(`/orders/${orderId}/track`);
   }
 
+  async getActiveTableOrder(tableId: number) {
+    return this.request(`/orders/table/${tableId}/active`);
+  }
+
   async getRecommendations(dishId: string) {
     return this.request(`/recommendations/${dishId}`);
   }
@@ -250,6 +254,7 @@ export const orderApi = {
   addItems: (orderId: string, data: { customer_id: string; items: unknown[] }) =>
     api.appendOrder(orderId, data),
   track: (orderId: string) => api.trackOrder(orderId),
+  getActiveTableOrder: (tableId: number) => api.getActiveTableOrder(tableId),
 };
 
 export const recommendationApi = {

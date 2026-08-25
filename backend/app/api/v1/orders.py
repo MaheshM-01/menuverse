@@ -170,6 +170,34 @@ async def track_order(order_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     )
 
 
+@router.get("/table/{table_id}/active", response_model=OrderTrackResponse)
+async def get_active_table_order(table_id: int, db: AsyncSession = Depends(get_db)):
+    """Get live active order for a given table_id."""
+    order = await order_service.get_active_order_by_table(db, table_id)
+    if order is None:
+        raise HTTPException(status_code=404, detail="No active order for this table")
+
+    return OrderTrackResponse(
+        order_id=order.id,
+        status=order.status,
+        ai_predicted_eta_min=order.ai_predicted_eta_min,
+        cooking_started_at=order.cooking_started_at,
+        ready_at=order.ready_at,
+        served_at=order.served_at,
+        total_amount=order.total_amount,
+        items=[{
+            "id": i.id,
+            "dish_id": i.dish_id,
+            "dish_name": i.dish.name if i.dish else "Delicious Dish",
+            "quantity": i.quantity,
+            "unit_price": i.unit_price,
+            "subtotal": i.subtotal,
+            "special_notes": i.special_notes,
+        } for i in order.items],
+    )
+
+
+
 @router.patch("/{order_id}/status", response_model=OrderResponse)
 async def update_status(
     order_id: uuid.UUID,

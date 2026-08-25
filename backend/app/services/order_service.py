@@ -321,3 +321,23 @@ async def get_order_with_items(db: AsyncSession, order_id: uuid.UUID) -> Order |
     target_order.total_amount = total_bill
     return target_order
 
+
+async def get_active_order_by_table(db: AsyncSession, table_id: int) -> Order | None:
+    """Find latest active order for a given table_id."""
+    result = await db.execute(
+        select(Order)
+        .options(selectinload(Order.items).selectinload(OrderItem.dish))
+        .where(
+            Order.table_id == table_id,
+            Order.status.in_(["CONFIRMED", "COOKING", "READY", "SERVED"])
+        )
+        .order_by(Order.created_at.desc())
+        .limit(1)
+        .execution_options(populate_existing=True)
+    )
+    latest_order = result.scalar_one_or_none()
+    if not latest_order:
+        return None
+    return await get_order_with_items(db, latest_order.id)
+
+

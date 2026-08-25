@@ -268,19 +268,6 @@ export default function MenuPage() {
             className="w-full pl-10 pr-4 py-2.5 rounded-xl glass border border-white/10 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:border-purple-500/50"
           />
         </div>
-
-        {/* ➕ CUSTOMER PLUS (+ Add Dishes) BUTTON */}
-        <button
-          onClick={() => {
-            setSearchQuery("");
-            window.scrollTo({ top: 150, behavior: "smooth" });
-          }}
-          title="Browse Menu & Add Additional Dishes to Order"
-          className="px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 via-purple-500 to-indigo-600 text-white text-xs font-bold shadow-lg shadow-purple-500/30 hover:scale-105 active:scale-95 transition-all cursor-pointer border border-purple-400/40 flex items-center gap-1.5 whitespace-nowrap flex-shrink-0"
-        >
-          <Plus size={16} strokeWidth={3} className="text-amber-300 animate-pulse" />
-          <span>+ Add Dishes</span>
-        </button>
       </div>
 
       {/* Customer Offers Banner */}

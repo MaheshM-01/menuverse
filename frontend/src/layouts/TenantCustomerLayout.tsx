@@ -81,16 +81,6 @@ export default function TenantCustomerLayout() {
           </div>
 
           <div className="flex items-center gap-2">
-            {/* ➕ CUSTOMER PLUS (+) ADD MORE DISHES TO ORDER BUTTON */}
-            <button
-              onClick={() => navigate(`/r/${slug}/menu`)}
-              title="Browse Menu & Add Additional Dishes to Order"
-              className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-purple-600 via-purple-500 to-indigo-600 text-white text-xs font-bold shadow-md hover:scale-105 active:scale-95 transition-all cursor-pointer border border-purple-400/40 flex items-center gap-1.5"
-            >
-              <Plus size={15} strokeWidth={3} className="text-amber-300 animate-pulse" />
-              <span>+ Add Dishes</span>
-            </button>
-
             <button
               onClick={handleLogout}
               className="p-2 rounded-lg hover:bg-white/5 text-[var(--color-text-muted)] cursor-pointer"
