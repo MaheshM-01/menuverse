@@ -18,6 +18,7 @@ import {
   ArrowRight,
   Utensils,
   Loader2,
+  Plus,
 } from "lucide-react";
 import { useOrderStore } from "../../store/order-store";
 import { useSessionStore } from "../../store/session-store";
