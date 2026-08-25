@@ -131,7 +131,7 @@ async def run_e2e_test():
         assert append_res.status_code == 200, f"Append items failed: {append_res.text}"
         appended_order = append_res.json()
         print(f"  [OK] Running Bill Updated on SAME order_id: {order_id}")
-        print(f"  [OK] New Total Amount: Rs.{appended_order['total_amount']} | Batch Number: {appended_order['batch_number']}\n")
+        print(f"  [OK] New Total Amount: Rs.{appended_order['total_amount']} | Total Items: {len(appended_order['items'])}\n")
 
         # 8. Order Live Tracking
         print(f"[TEST 8] Live Customer Tracking for Order {order_id}...")
@@ -144,17 +144,17 @@ async def run_e2e_test():
         print("[TEST 9] Chef advances order through Kitchen Kanban lifecycle...")
         # COOKING
         c_res = await client.patch(f"/api/v1/orders/{order_id}/status", json={"new_status": "COOKING"}, headers=headers)
-        assert c_res.status_code == 200
+        assert c_res.status_code == 200, f"COOKING update failed: {c_res.text}"
         print("  [OK] Chef marked order as: COOKING")
 
         # READY
         r_res = await client.patch(f"/api/v1/orders/{order_id}/status", json={"new_status": "READY"}, headers=headers)
-        assert r_res.status_code == 200
+        assert r_res.status_code == 200, f"READY update failed: {r_res.text}"
         print("  [OK] Chef marked order as: READY")
 
         # SERVED
         s_res = await client.patch(f"/api/v1/orders/{order_id}/status", json={"new_status": "SERVED"}, headers=headers)
-        assert s_res.status_code == 200
+        assert s_res.status_code == 200, f"SERVED update failed: {s_res.text}"
         print("  [OK] Chef marked order as: SERVED")
 
         # Floor Plan check

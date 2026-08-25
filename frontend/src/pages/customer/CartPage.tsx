@@ -146,7 +146,6 @@ export default function CartPage() {
             table_id: activeTableId,
             items: orderItems,
           })) as OrderResponse;
-          setActiveOrderId(order.id);
         }
       } else {
         // Create new order
@@ -155,15 +154,19 @@ export default function CartPage() {
           table_id: activeTableId,
           items: orderItems,
         })) as OrderResponse;
+      }
 
-        setActiveOrderId(order.id);
+      const targetOrderId = order.order_id || order.id;
+
+      if (targetOrderId) {
+        setActiveOrderId(targetOrderId);
       }
 
       setOrder({
-        order_id: order.id,
-        status: order.status as "CONFIRMED",
-        eta: order.ai_predicted_eta_min,
-        total: parseFloat(order.total_amount),
+        order_id: targetOrderId,
+        status: (order.status as "CONFIRMED") || "CONFIRMED",
+        eta: order.ai_predicted_eta_min || 15,
+        total: typeof order.total_amount === "string" ? parseFloat(order.total_amount) : (order.total_amount || 0),
       });
 
       useCartStore.getState().clearCart();

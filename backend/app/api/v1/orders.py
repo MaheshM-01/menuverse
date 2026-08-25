@@ -95,10 +95,14 @@ async def checkout(
 async def add_items(
     order_id: uuid.UUID,
     body: dict,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     redis=Depends(get_redis),
 ):
     """Append items to existing running bill ('+' re-order). Safe & resilient."""
+    queue_count = await crowd_service.get_active_orders_count(redis)
+    predictor = request.app.state.wait_predictor
+
     try:
         raw_items = body.get("items", [])
         cust_id = body.get("customer_id")
@@ -120,6 +124,8 @@ async def add_items(
             order_id=order_id,
             customer_id=parsed_cust_id,
             items=items_data,
+            predictor=predictor,
+            queue_active_orders=queue_count,
         )
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))

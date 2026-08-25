@@ -174,7 +174,6 @@ async def create_order(
 
     await db.commit()
     # Re-fetch order with items eagerly loaded to prevent MissingGreenlet
-    from sqlalchemy.orm import selectinload
     result = await db.execute(
         select(Order).options(selectinload(Order.items)).where(Order.id == order.id)
     )
@@ -277,6 +276,12 @@ async def append_items(
         max_prep_time_min=max_prep_time,
     )
     order.ai_predicted_eta_min = max(order.ai_predicted_eta_min, new_eta)
+
+    table_result = await db.execute(select(Table).where(Table.id == order.table_id))
+    table = table_result.scalar_one_or_none()
+    if table:
+        table.is_occupied = True
+        table.status = "FOOD_COOKING"
 
     await db.commit()
     # Re-fetch order with items eagerly loaded to prevent MissingGreenlet
