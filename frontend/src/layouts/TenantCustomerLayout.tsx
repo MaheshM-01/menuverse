@@ -51,6 +51,13 @@ export default function TenantCustomerLayout() {
     clearSession();
     useOrderStore.getState().clearOrder();
     useCartStore.getState().clearCart();
+    try {
+      localStorage.removeItem("restaurant_customer_session");
+      localStorage.removeItem("restaurant_active_order");
+      localStorage.removeItem("shopping-cart-storage");
+    } catch {
+      // Ignore storage errors
+    }
     navigate(`/r/${slug}/table/1`, { replace: true });
   };
 

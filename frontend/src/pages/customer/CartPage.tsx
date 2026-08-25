@@ -48,7 +48,7 @@ export default function CartPage() {
   const [orderPlacingAnimation, setOrderPlacingAnimation] = useState(false);
   const [activeOrderTrack, setActiveOrderTrack] = useState<OrderTrackResponse | null>(null);
 
-  // Fetch live active order track details — with automatic Table Order Recovery!
+  // Fetch live active order track details — ONLY for active order created in current customer session!
   useEffect(() => {
     const fetchActiveTrack = async () => {
       if (active_order_id) {
@@ -59,27 +59,15 @@ export default function CartPage() {
             return;
           }
         } catch {
-          // Track failed — fallback to table recovery
-        }
-      }
-
-      // Fallback: Query active order for this Table #
-      const activeTable = table_id || 1;
-      try {
-        const tableRes = (await orderApi.getActiveTableOrder(activeTable)) as OrderTrackResponse;
-        if (tableRes && tableRes.order_id && tableRes.items && tableRes.items.length > 0) {
-          setActiveOrderTrack(tableRes);
-          setActiveOrderId(tableRes.order_id);
-        } else {
           setActiveOrderTrack(null);
         }
-      } catch {
+      } else {
         setActiveOrderTrack(null);
       }
     };
 
     fetchActiveTrack();
-  }, [active_order_id, table_id, items]);
+  }, [active_order_id, items]);
 
   // Fetch AI recommendations based on first item in cart
   useEffect(() => {
