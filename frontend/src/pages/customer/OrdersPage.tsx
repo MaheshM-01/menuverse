@@ -65,7 +65,7 @@ const steps = [
 export default function OrdersPage() {
   const navigate = useNavigate();
   const { order_id, status, eta_remaining, updateStatus, clearOrder } = useOrderStore();
-  const { table_id, active_order_id, tenant_slug, setActiveOrderId } = useSessionStore();
+  const { table_id, active_order_id, tenant_slug, isRegistered, setActiveOrderId } = useSessionStore();
   const [trackData, setTrackData] = useState<OrderTrackResponse | null>(null);
   const [etaCountdown, setEtaCountdown] = useState<number | null>(eta_remaining);
   const [loadingTrack, setLoadingTrack] = useState(true);
