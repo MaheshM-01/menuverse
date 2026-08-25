@@ -133,14 +133,24 @@ async def add_items(
         "new_total": str(order.total_amount),
     }))
 
-    return {
-        "id": str(order.id),
-        "customer_id": str(order.customer_id),
-        "table_id": order.table_id,
-        "status": order.status,
-        "batch_number": order.batch_number,
-        "total_amount": str(order.total_amount),
-    }
+    return OrderTrackResponse(
+        order_id=order.id,
+        status=order.status,
+        ai_predicted_eta_min=order.ai_predicted_eta_min,
+        cooking_started_at=order.cooking_started_at,
+        ready_at=order.ready_at,
+        served_at=order.served_at,
+        total_amount=order.total_amount,
+        items=[{
+            "id": i.id,
+            "dish_id": i.dish_id,
+            "dish_name": i.dish.name if i.dish else "Delicious Dish",
+            "quantity": i.quantity,
+            "unit_price": i.unit_price,
+            "subtotal": i.subtotal,
+            "special_notes": i.special_notes,
+        } for i in order.items],
+    )
 
 
 @router.get("/{order_id}/track", response_model=OrderTrackResponse)

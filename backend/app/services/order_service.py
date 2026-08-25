@@ -32,18 +32,27 @@ async def create_order(
     4. Update table status → FOOD_COOKING
     """
     # 0. Ensure Customer exists in DB (auto-create if missing to avoid FK error)
-    cust_res = await db.execute(select(Customer).where(Customer.id == customer_id))
-    cust_obj = cust_res.scalar_one_or_none()
-    if not cust_obj:
-        cust_obj = Customer(
-            id=customer_id,
-            session_token=f"tok-{uuid.uuid4().hex}",
-            name="Guest Customer",
-            table_id=table_id,
-            is_active=True,
+    # Check if Table already has an active order in CONFIRMED or COOKING status
+    active_order_res = await db.execute(
+        select(Order)
+        .options(selectinload(Order.items))
+        .where(
+            Order.table_id == table_id,
+            Order.status.in_(["CONFIRMED", "COOKING", "READY"])
         )
-        db.add(cust_obj)
-        await db.flush()
+        .order_by(Order.created_at.desc())
+        .limit(1)
+    )
+    existing_active_order = active_order_res.scalar_one_or_none()
+    if existing_active_order:
+        return await append_items(
+            db=db,
+            order_id=existing_active_order.id,
+            customer_id=customer_id,
+            items=items,
+            predictor=predictor,
+            queue_active_orders=queue_active_orders,
+        )
 
     # 1. Fetch dishes from DB
     dish_ids = []
