@@ -282,44 +282,14 @@ async def append_items(
 
 
 async def get_order_with_items(db: AsyncSession, order_id: uuid.UUID) -> Order | None:
-    """Fetch order by ID with items and dishes eagerly loaded for live tracking. Also merges all items for the same table's active bill!"""
+    """Fetch order by ID with items and dishes eagerly loaded for live tracking."""
     result = await db.execute(
         select(Order)
         .options(selectinload(Order.items).selectinload(OrderItem.dish))
         .where(Order.id == order_id)
         .execution_options(populate_existing=True)
     )
-    target_order = result.scalar_one_or_none()
-    if not target_order:
-        return None
-
-    # Fetch all active orders for the same table to combine items for live visual dining table
-    table_orders_res = await db.execute(
-        select(Order)
-        .options(selectinload(Order.items).selectinload(OrderItem.dish))
-        .where(
-            Order.table_id == target_order.table_id,
-            Order.status.in_(["CONFIRMED", "COOKING", "READY", "SERVED"])
-        )
-        .execution_options(populate_existing=True)
-    )
-    all_table_orders = table_orders_res.scalars().all()
-
-    # Combine items & total bill across all active orders on this table
-    combined_items = []
-    seen_item_ids = set()
-    total_bill = Decimal("0.00")
-
-    for ord_obj in all_table_orders:
-        total_bill += ord_obj.total_amount
-        for item in ord_obj.items:
-            if item.id not in seen_item_ids:
-                seen_item_ids.add(item.id)
-                combined_items.append(item)
-
-    target_order.items = combined_items
-    target_order.total_amount = total_bill
-    return target_order
+    return result.scalar_one_or_none()
 
 
 async def get_active_order_by_table(db: AsyncSession, table_id: int) -> Order | None:
