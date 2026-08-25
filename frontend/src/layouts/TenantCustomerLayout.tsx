@@ -16,6 +16,8 @@ import {
   Plus,
 } from "lucide-react";
 import { useSessionStore } from "../store/session-store";
+import { useOrderStore } from "../store/order-store";
+import { useCartStore } from "../store/cart-store";
 
 const navItems = [
   { id: "menu", label: "Menu", icon: UtensilsCrossed, path: "menu" },
@@ -47,6 +49,8 @@ export default function TenantCustomerLayout() {
 
   const handleLogout = () => {
     clearSession();
+    useOrderStore.getState().clearOrder();
+    useCartStore.getState().clearCart();
     navigate(`/r/${slug}/table/1`, { replace: true });
   };
 

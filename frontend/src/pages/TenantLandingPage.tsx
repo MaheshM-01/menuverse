@@ -12,6 +12,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Utensils, ArrowRight, Loader2, Sparkles, Phone, User, Calendar, Clock, Users, ShoppingBag, CheckCircle } from "lucide-react";
 import { customerApi, getApiHost } from "../lib/api";
 import { useSessionStore } from "../store/session-store";
+import { useOrderStore } from "../store/order-store";
+import { useCartStore } from "../store/cart-store";
 
 export default function TenantLandingPage() {
   const { slug, tableId } = useParams<{ slug: string; tableId: string }>();
@@ -114,6 +116,10 @@ export default function TenantLandingPage() {
         order_mode: orderMode,
       } as any)) as { customer_id?: string; id?: string; name: string; table_id: number };
 
+      // Clear any prior customer session, orders, and cart before starting fresh session!
+      useOrderStore.getState().clearOrder();
+      useCartStore.getState().clearCart();
+
       setSession({
         customer_id: res.customer_id || res.id || "",
         name: res.name,
@@ -122,6 +128,7 @@ export default function TenantLandingPage() {
         tenant_slug: slug,
         tenant_name: tenantInfo?.name,
       });
+      useSessionStore.getState().setActiveOrderId(null);
 
       navigate(`/r/${slug}/menu`, { replace: true });
     } catch (err: unknown) {
