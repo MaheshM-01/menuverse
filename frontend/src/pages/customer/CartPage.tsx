@@ -196,6 +196,103 @@ export default function CartPage() {
 
   // If no unplaced cart items
   if (items.length === 0 && !orderPlacingAnimation) {
+    if (activeOrderTrack && activeOrderTrack.items && activeOrderTrack.items.length > 0) {
+      return (
+        <div className="p-4 pb-28 space-y-5">
+          {/* Header Card */}
+          <div className="p-5 rounded-2xl bg-gradient-to-br from-purple-900/40 via-purple-950/60 to-black border border-purple-500/30 shadow-2xl relative overflow-hidden">
+            <div className="absolute top-0 right-0 w-32 h-32 bg-purple-500/10 rounded-full blur-2xl pointer-events-none" />
+
+            <div className="flex items-center justify-between mb-3">
+              <span className="px-3 py-1 rounded-full bg-purple-500/20 border border-purple-500/30 text-purple-300 text-[10px] font-bold tracking-wider uppercase flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+                Active Session Bill • Table {table_id || 1}
+              </span>
+
+              {activeOrderTrack.ai_predicted_eta_min && (
+                <span className="px-3 py-1 rounded-full bg-amber-500/20 border border-amber-500/30 text-amber-300 text-[10px] font-bold flex items-center gap-1">
+                  <ChefHat size={12} />
+                  ~{activeOrderTrack.ai_predicted_eta_min} mins left
+                </span>
+              )}
+            </div>
+
+            <h2 className="text-xl font-black text-white tracking-tight flex items-center gap-2">
+              <span>Running Kitchen Order</span>
+              <CheckCircle2 size={18} className="text-emerald-400" />
+            </h2>
+            <p className="text-xs text-gray-400 mt-1">
+              Your dishes are being prepared. You can add more dishes to this bill at any time!
+            </p>
+
+            <button
+              onClick={() =>
+                navigate(tenant_slug ? `/r/${tenant_slug}/menu` : "/menu")
+              }
+              className="mt-4 w-full py-3 px-4 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs shadow-lg shadow-purple-900/40 flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
+            >
+              <Plus size={16} />
+              <span>+ Add More Dishes from Menu</span>
+            </button>
+          </div>
+
+          {/* Placed Items Card */}
+          <div className="p-4 rounded-2xl bg-gray-900/60 border border-gray-800 space-y-3">
+            <div className="flex items-center justify-between border-b border-gray-800/80 pb-2">
+              <h3 className="text-xs font-bold text-purple-400 uppercase tracking-wider flex items-center gap-1.5">
+                <UtensilsCrossed size={14} />
+                Already Placed Items on Table #{table_id || 1}
+              </h3>
+              <span className="text-xs font-bold text-emerald-400">
+                Rs. {activeOrderTrack.total_amount}
+              </span>
+            </div>
+
+            <div className="divide-y divide-gray-800/50">
+              {activeOrderTrack.items.map((item, idx) => (
+                <div key={idx} className="py-2.5 flex items-center justify-between text-xs">
+                  <div>
+                    <span className="font-semibold text-gray-200">
+                      x{item.quantity} {item.dish_name || `Dish #${item.dish_id}`}
+                    </span>
+                    {item.special_notes && (
+                      <p className="text-[10px] text-amber-400/80 italic mt-0.5">
+                        Note: {item.special_notes}
+                      </p>
+                    )}
+                  </div>
+                  <span className="font-medium text-gray-400">
+                    Rs. {item.subtotal || item.unit_price * item.quantity}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Total Summary Footer */}
+          <div className="p-4 rounded-2xl bg-purple-950/40 border border-purple-800/40 flex items-center justify-between">
+            <div>
+              <p className="text-[10px] uppercase font-bold tracking-wider text-purple-300">
+                Total Bill Amount
+              </p>
+              <p className="text-lg font-black text-emerald-400">
+                Rs. {activeOrderTrack.total_amount}
+              </p>
+            </div>
+            <button
+              onClick={() =>
+                navigate(tenant_slug ? `/r/${tenant_slug}/orders` : "/orders")
+              }
+              className="px-4 py-2.5 rounded-xl bg-purple-600/30 hover:bg-purple-600/50 border border-purple-500/40 text-purple-200 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-all"
+            >
+              <span>View 3D Dining Table</span>
+              <ArrowRight size={14} />
+            </button>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] p-4 text-center">
         <motion.div
