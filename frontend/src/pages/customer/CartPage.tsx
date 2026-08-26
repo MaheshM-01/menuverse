@@ -371,6 +371,26 @@ export default function CartPage() {
         )}
       </AnimatePresence>
 
+      {/* 🪑 LUXURY 3D VISUAL DINING TABLE FOR UNPLACED CART + ACTIVE DISHES */}
+      {(() => {
+        const cart3DItems = [
+          ...items.map((i) => ({
+            dish_id: i.dish_id,
+            dish_name: i.name,
+            quantity: i.quantity,
+            unit_price: i.price,
+          })),
+          ...(activeOrderTrack?.items || []),
+        ];
+
+        return (
+          <VisualDiningTable
+            items={cart3DItems}
+            orderStatus={activeOrderTrack?.status || "CONFIRMED"}
+          />
+        );
+      })()}
+
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-lg font-bold text-white">Your Cart</h1>

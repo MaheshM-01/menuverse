@@ -213,13 +213,7 @@ export default function OrdersPage() {
         </motion.div>
       )}
 
-      {/* 🪑 LUXURY INTERACTIVE VISUAL DINING TABLE WITH DYNAMIC ORDERED DISHES */}
-      {trackData && trackData.items && trackData.items.length > 0 && (
-        <VisualDiningTable
-          items={trackData.items}
-          orderStatus={status || "CONFIRMED"}
-        />
-      )}
+
 
       {/* ---- Order Status Stepper ---- */}
       <div className="glass rounded-2xl p-5 border border-purple-500/20 shadow-xl">
