@@ -174,7 +174,7 @@ async def run_e2e_test():
 
         # Manager verifies cash
         verify_res = await client.post("/api/v1/payments/verify-cash", json={"order_id": order_id}, headers=headers)
-        assert verify_res.status_code == 200
+        assert verify_res.status_code == 200, f"Verify cash failed: {verify_res.text}"
         print("  [OK] Manager physically collected & verified Cash (Order marked PAID)")
 
         # Verify Table is PAID

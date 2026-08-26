@@ -38,6 +38,7 @@ async def create_order(
         .options(selectinload(Order.items))
         .where(
             Order.table_id == table_id,
+            Order.customer_id == customer_id,
             Order.status.in_(["CONFIRMED", "COOKING", "READY"])
         )
         .order_by(Order.created_at.desc())
@@ -323,5 +324,52 @@ async def get_active_order_by_table(db: AsyncSession, table_id: int) -> Order | 
     if not latest_order:
         return None
     return await get_order_with_items(db, latest_order.id)
+
+
+async def update_order_status(
+    db: AsyncSession,
+    order_id: uuid.UUID,
+    new_status: str,
+    changed_by: str = "chef",
+) -> Order:
+    """Update order status (CONFIRMED -> COOKING -> READY -> SERVED)."""
+    result = await db.execute(
+        select(Order)
+        .options(selectinload(Order.items).selectinload(OrderItem.dish))
+        .where(Order.id == order_id)
+    )
+    order = result.scalar_one_or_none()
+    if not order:
+        raise ValueError("Order not found")
+
+    old_status = order.status
+    order.status = new_status
+    now = datetime.now(timezone.utc)
+
+    if new_status == "COOKING" and not order.cooking_started_at:
+        order.cooking_started_at = now
+    elif new_status == "READY" and not order.ready_at:
+        order.ready_at = now
+    elif new_status == "SERVED" and not order.served_at:
+        order.served_at = now
+
+    db.add(OrderStatusLog(
+        order_id=order.id,
+        old_status=old_status,
+        new_status=new_status,
+        changed_by=changed_by,
+    ))
+
+    table_res = await db.execute(select(Table).where(Table.id == order.table_id))
+    table = table_res.scalar_one_or_none()
+    if table:
+        if new_status == "SERVED":
+            table.status = "FOOD_SERVED"
+        elif new_status in ["COOKING", "READY"]:
+            table.status = "FOOD_COOKING"
+
+    await db.commit()
+    res_order = await get_order_with_items(db, order.id)
+    return res_order or order
 
 
