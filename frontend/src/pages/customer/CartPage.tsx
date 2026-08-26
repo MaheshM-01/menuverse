@@ -208,13 +208,6 @@ export default function CartPage() {
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
                 Active Session Bill • Table {table_id || 1}
               </span>
-
-              {activeOrderTrack.ai_predicted_eta_min && (
-                <span className="px-3 py-1 rounded-full bg-amber-500/20 border border-amber-500/30 text-amber-300 text-[10px] font-bold flex items-center gap-1">
-                  <ChefHat size={12} />
-                  ~{activeOrderTrack.ai_predicted_eta_min} mins left
-                </span>
-              )}
             </div>
 
             <h2 className="text-xl font-black text-white tracking-tight flex items-center gap-2">
@@ -237,37 +230,60 @@ export default function CartPage() {
           </div>
 
           {/* Placed Items Card */}
-          <div className="p-4 rounded-2xl bg-gray-900/60 border border-gray-800 space-y-3">
-            <div className="flex items-center justify-between border-b border-gray-800/80 pb-2">
-              <h3 className="text-xs font-bold text-purple-400 uppercase tracking-wider flex items-center gap-1.5">
-                <UtensilsCrossed size={14} />
-                Already Placed Items on Table #{table_id || 1}
-              </h3>
-              <span className="text-xs font-bold text-emerald-400">
-                Rs. {activeOrderTrack.total_amount}
-              </span>
-            </div>
+          {(() => {
+            const groupedMap = new Map<string, { dish_name: string; quantity: number; subtotal: number; notes?: string }>();
+            activeOrderTrack.items.forEach((item) => {
+              const key = item.dish_name || `Dish #${item.dish_id}`;
+              const subtotalNum = typeof item.subtotal === "number" ? item.subtotal : (parseFloat(item.subtotal as any) || item.unit_price * item.quantity);
+              const existing = groupedMap.get(key);
+              if (existing) {
+                existing.quantity += item.quantity;
+                existing.subtotal += subtotalNum;
+              } else {
+                groupedMap.set(key, {
+                  dish_name: key,
+                  quantity: item.quantity,
+                  subtotal: subtotalNum,
+                  notes: item.special_notes,
+                });
+              }
+            });
+            const groupedList = Array.from(groupedMap.values());
 
-            <div className="divide-y divide-gray-800/50">
-              {activeOrderTrack.items.map((item, idx) => (
-                <div key={idx} className="py-2.5 flex items-center justify-between text-xs">
-                  <div>
-                    <span className="font-semibold text-gray-200">
-                      x{item.quantity} {item.dish_name || `Dish #${item.dish_id}`}
-                    </span>
-                    {item.special_notes && (
-                      <p className="text-[10px] text-amber-400/80 italic mt-0.5">
-                        Note: {item.special_notes}
-                      </p>
-                    )}
-                  </div>
-                  <span className="font-medium text-gray-400">
-                    Rs. {item.subtotal || item.unit_price * item.quantity}
+            return (
+              <div className="p-4 rounded-2xl bg-gray-900/60 border border-gray-800 space-y-3">
+                <div className="flex items-center justify-between border-b border-gray-800/80 pb-2">
+                  <h3 className="text-xs font-bold text-purple-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <UtensilsCrossed size={14} />
+                    Already Placed Items on Table #{table_id || 1}
+                  </h3>
+                  <span className="text-xs font-bold text-emerald-400">
+                    Rs. {activeOrderTrack.total_amount}
                   </span>
                 </div>
-              ))}
-            </div>
-          </div>
+
+                <div className="divide-y divide-gray-800/50">
+                  {groupedList.map((item, idx) => (
+                    <div key={idx} className="py-2.5 flex items-center justify-between text-xs">
+                      <div>
+                        <span className="font-semibold text-gray-200">
+                          x{item.quantity} {item.dish_name}
+                        </span>
+                        {item.notes && (
+                          <p className="text-[10px] text-amber-400/80 italic mt-0.5">
+                            Note: {item.notes}
+                          </p>
+                        )}
+                      </div>
+                      <span className="font-medium text-gray-400">
+                        Rs. {item.subtotal}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Total Summary Footer */}
           <div className="p-4 rounded-2xl bg-purple-950/40 border border-purple-800/40 flex items-center justify-between">

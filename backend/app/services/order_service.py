@@ -257,15 +257,26 @@ async def append_items(
         additional_items_count += qty
         max_prep_time = max(max_prep_time, dish.base_prep_time_min)
 
-        order_item = OrderItem(
-            id=uuid.uuid4(),
-            dish_id=dish.id,
-            quantity=qty,
-            unit_price=dish.price,
-            subtotal=subtotal,
-            special_notes=item.get("special_notes"),
+        notes = item.get("special_notes")
+        # Check if item with dish.id already exists in order.items
+        existing_item = next(
+            (i for i in order.items if i.dish_id == dish.id and (i.special_notes or "") == (notes or "")),
+            None
         )
-        order.items.append(order_item)
+
+        if existing_item:
+            existing_item.quantity += qty
+            existing_item.subtotal += subtotal
+        else:
+            order_item = OrderItem(
+                id=uuid.uuid4(),
+                dish_id=dish.id,
+                quantity=qty,
+                unit_price=dish.price,
+                subtotal=subtotal,
+                special_notes=notes,
+            )
+            order.items.append(order_item)
 
     order.batch_number += 1
     order.total_amount += additional_amount

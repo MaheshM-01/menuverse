@@ -280,34 +280,51 @@ export default function OrdersPage() {
       </div>
 
       {/* ---- Order Items ---- */}
-      {trackData && trackData.items && trackData.items.length > 0 && (
-        <div className="glass rounded-2xl p-4 border border-white/10 shadow-xl">
-          <h3 className="text-xs font-semibold mb-2.5 flex items-center gap-1.5 text-gray-300">
-            <Clock size={13} />
-            Ordered Items ({trackData.items.length})
-          </h3>
-          <div className="space-y-1.5">
-            {trackData.items.map((item, idx) => {
-              const subtotalNum = typeof item.subtotal === "number" ? item.subtotal : (parseFloat(item.subtotal as any) || 0);
-              return (
-                <div key={item.id || idx} className="flex items-center justify-between py-1.5 border-b border-white/5 text-xs">
+      {trackData && trackData.items && trackData.items.length > 0 && (() => {
+        const groupedItemsMap = new Map<string, { dish_name: string; quantity: number; subtotal: number }>();
+        trackData.items.forEach((item) => {
+          const key = item.dish_name || `Dish #${item.dish_id}`;
+          const subtotalNum = typeof item.subtotal === "number" ? item.subtotal : (parseFloat(item.subtotal as any) || 0);
+          const existing = groupedItemsMap.get(key);
+          if (existing) {
+            existing.quantity += item.quantity;
+            existing.subtotal += subtotalNum;
+          } else {
+            groupedItemsMap.set(key, {
+              dish_name: key,
+              quantity: item.quantity,
+              subtotal: subtotalNum,
+            });
+          }
+        });
+        const groupedItems = Array.from(groupedItemsMap.values());
+
+        return (
+          <div className="glass rounded-2xl p-4 border border-white/10 shadow-xl">
+            <h3 className="text-xs font-semibold mb-2.5 flex items-center gap-1.5 text-gray-300">
+              <Clock size={13} />
+              Ordered Items ({groupedItems.length})
+            </h3>
+            <div className="space-y-1.5">
+              {groupedItems.map((item, idx) => (
+                <div key={idx} className="flex items-center justify-between py-1.5 border-b border-white/5 text-xs">
                   <div>
-                    <p className="font-medium text-white">{item.dish_name || "Dish"}</p>
+                    <p className="font-medium text-white">{item.dish_name}</p>
                     <p className="text-[10px] text-gray-400">Qty: {item.quantity}</p>
                   </div>
-                  <p className="font-semibold text-white">Rs. {subtotalNum.toFixed(0)}</p>
+                  <p className="font-semibold text-white">Rs. {item.subtotal.toFixed(0)}</p>
                 </div>
-              );
-            })}
-            <div className="flex items-center justify-between pt-2 mt-1 border-t border-white/10 text-xs">
-              <p className="font-bold text-gray-300">Total Active Bill</p>
-              <p className="font-extrabold text-emerald-400 text-sm">
-                Rs. {(typeof trackData.total_amount === "number" ? trackData.total_amount : (parseFloat(trackData.total_amount as any) || 0)).toFixed(0)}
-              </p>
+              ))}
+              <div className="flex items-center justify-between pt-2 mt-1 border-t border-white/10 text-xs">
+                <p className="font-bold text-gray-300">Total Active Bill</p>
+                <p className="font-extrabold text-emerald-400 text-sm">
+                  Rs. {(typeof trackData.total_amount === "number" ? trackData.total_amount : (parseFloat(trackData.total_amount as any) || 0)).toFixed(0)}
+                </p>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Served state — proceed to pay */}
       {status === "SERVED" && (
