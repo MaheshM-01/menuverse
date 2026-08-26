@@ -11,12 +11,13 @@ import { motion } from "framer-motion";
 import { Star, Send, PartyPopper, X } from "lucide-react";
 import { useSessionStore } from "../../store/session-store";
 import { useOrderStore } from "../../store/order-store";
+import { useCartStore } from "../../store/cart-store";
 import { reviewApi } from "../../lib/api";
 
 type ViewState = "review" | "thankyou";
 
 export default function ReviewPage() {
-  const { customer_id, table_id, active_order_id, clearSession } =
+  const { customer_id, table_id, tenant_slug, active_order_id, clearSession } =
     useSessionStore();
   const { clearOrder } = useOrderStore();
 
@@ -52,9 +53,15 @@ export default function ReviewPage() {
   };
 
   const handleEndSession = () => {
+    const targetSlug = tenant_slug || "hot-chill-resto";
+    const targetTable = table_id || 1;
     clearOrder();
     clearSession();
-    window.location.href = "/menu";
+    useCartStore.getState().clearCart();
+    localStorage.removeItem("restaurant_customer_session");
+    localStorage.removeItem("restaurant_active_order");
+    localStorage.removeItem("shopping-cart-storage");
+    window.location.href = `/r/${targetSlug}/table/${targetTable}`;
   };
 
   // Thank You Screen

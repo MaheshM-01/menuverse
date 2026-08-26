@@ -31,15 +31,15 @@ export default function App() {
         {/* Root URL: B2B SaaS Restaurant Platform Home Page */}
         <Route path="/" element={<SaaSPlatformLandingPage />} />
 
-        {/* Legacy QR Onboarding (no tenant) */}
-        <Route path="/menu" element={<LandingPage />} />
+        {/* Legacy QR Onboarding redirect to multi-tenant */}
+        <Route path="/menu" element={<Navigate to="/r/hot-chill-resto/table/1" replace />} />
 
         {/* ===== TENANT-SCOPED CUSTOMER FLOW ===== */}
         {/* Master QR / Table Landing */}
         <Route path="/r/:slug" element={<TenantLandingPage />} />
         <Route path="/r/:slug/table/:tableId" element={<TenantLandingPage />} />
 
-        {/* Tenant Customer Pages: /r/grand-palace-hotel/menu, /cart, etc */}
+        {/* Tenant Customer Pages: /r/hot-chill-resto/menu, /cart, etc */}
         <Route path="/r/:slug" element={<TenantCustomerLayout />}>
           <Route path="menu" element={<MenuPage />} />
           <Route path="cart" element={<CartPage />} />
@@ -48,14 +48,8 @@ export default function App() {
           <Route path="review" element={<ReviewPage />} />
         </Route>
 
-        {/* Legacy Customer Flow (no tenant) */}
-        <Route path="/customer" element={<CustomerLayout />}>
-          <Route path="menu" element={<MenuPage />} />
-          <Route path="cart" element={<CartPage />} />
-          <Route path="orders" element={<OrdersPage />} />
-          <Route path="pay" element={<PayPage />} />
-          <Route path="review" element={<ReviewPage />} />
-        </Route>
+        {/* Legacy Customer Flow redirect */}
+        <Route path="/customer/*" element={<Navigate to="/r/hot-chill-resto/table/1" replace />} />
 
         {/* Admin Login */}
         <Route path="/admin/login" element={<LoginPage />} />
