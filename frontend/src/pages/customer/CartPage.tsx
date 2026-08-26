@@ -26,6 +26,7 @@ import { useCartStore } from "../../store/cart-store";
 import { useSessionStore } from "../../store/session-store";
 import { useOrderStore } from "../../store/order-store";
 import { customerApi, orderApi, recommendationApi } from "../../lib/api";
+import VisualDiningTable from "../../components/VisualDiningTable";
 import type {
   OrderResponse,
   RecommendationsRes,
@@ -199,35 +200,21 @@ export default function CartPage() {
     if (activeOrderTrack && activeOrderTrack.items && activeOrderTrack.items.length > 0) {
       return (
         <div className="p-4 pb-28 space-y-5">
-          {/* Header Card */}
-          <div className="p-5 rounded-2xl bg-gradient-to-br from-purple-900/40 via-purple-950/60 to-black border border-purple-500/30 shadow-2xl relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-purple-500/10 rounded-full blur-2xl pointer-events-none" />
+          {/* 🪑 LUXURY 3D VISUAL DINING TABLE */}
+          <VisualDiningTable
+            items={activeOrderTrack.items}
+            orderStatus={activeOrderTrack.status || "CONFIRMED"}
+          />
 
-            <div className="flex items-center justify-between mb-3">
-              <span className="px-3 py-1 rounded-full bg-purple-500/20 border border-purple-500/30 text-purple-300 text-[10px] font-bold tracking-wider uppercase flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                Active Session Bill • Table {table_id || 1}
-              </span>
-            </div>
-
-            <h2 className="text-xl font-black text-white tracking-tight flex items-center gap-2">
-              <span>Running Kitchen Order</span>
-              <CheckCircle2 size={18} className="text-emerald-400" />
-            </h2>
-            <p className="text-xs text-gray-400 mt-1">
-              Your dishes are being prepared. You can add more dishes to this bill at any time!
-            </p>
-
-            <button
-              onClick={() =>
-                navigate(tenant_slug ? `/r/${tenant_slug}/menu` : "/menu")
-              }
-              className="mt-4 w-full py-3 px-4 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs shadow-lg shadow-purple-900/40 flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
-            >
-              <Plus size={16} />
-              <span>+ Add More Dishes from Menu</span>
-            </button>
-          </div>
+          <button
+            onClick={() =>
+              navigate(tenant_slug ? `/r/${tenant_slug}/menu` : "/menu")
+            }
+            className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs shadow-lg shadow-purple-900/40 flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
+          >
+            <Plus size={16} />
+            <span>+ Add More Dishes from Menu</span>
+          </button>
 
           {/* Placed Items Card */}
           {(() => {
