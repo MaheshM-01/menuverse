@@ -123,7 +123,7 @@ async def verify_cash_payment(
     if payment is None:
         raise ValueError("Payment request not found")
 
-    payment.status = "COMPLETED"
+    payment.status = "SUCCESS"
     payment.verified_by_admin_id = admin_id
 
     # Update order → PAID
@@ -136,7 +136,7 @@ async def verify_cash_payment(
         table_res = await db.execute(select(Table).where(Table.id == order.table_id))
         table = table_res.scalar_one_or_none()
         if table:
-            table.status = "AVAILABLE"
+            table.status = "EMPTY"
 
     await db.commit()
     await db.refresh(payment)
