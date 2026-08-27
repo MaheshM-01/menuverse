@@ -18,10 +18,8 @@ import PaymentsPage from "./pages/admin/PaymentsPage";
 import MenuManagerPage from "./pages/admin/MenuManagerPage";
 import AnalyticsDashboardPage from "./pages/admin/AnalyticsDashboardPage";
 import CustomerCRMPage from "./pages/admin/CustomerCRMPage";
-import SuperAdminDashboard from "./pages/admin/SuperAdminDashboard";
-import QRManagementPage from "./pages/admin/QRManagementPage";
-import OffersManagementPage from "./pages/admin/OffersManagementPage";
-
+import SuperAdminLoginPage from "./pages/admin/SuperAdminLoginPage";
+import SuperAdminLayout from "./layouts/SuperAdminLayout";
 import StaffLoginPage from "./pages/staff/StaffLoginPage";
 import StaffMenuEditorPage from "./pages/staff/StaffMenuEditorPage";
 import StaffLayout from "./layouts/StaffLayout";
@@ -75,7 +73,10 @@ export default function App() {
         </Route>
 
         {/* CEO Super Admin Dashboard */}
-        <Route path="/super-admin" element={<SuperAdminDashboard />} />
+        <Route path="/super-admin/login" element={<SuperAdminLoginPage />} />
+        <Route path="/super-admin" element={<SuperAdminLayout />}>
+          <Route index element={<SuperAdminDashboard />} />
+        </Route>
 
         {/* ===== STAFF LOGIN & MENU EDITOR ===== */}
         <Route path="/staff/login" element={<StaffLoginPage />} />

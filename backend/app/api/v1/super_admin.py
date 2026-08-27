@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.security import create_access_token, verify_password
 from app.db.models import (
     Tenant,
     Subscription,
@@ -18,6 +19,7 @@ from app.db.models import (
     Order,
     Dish,
     DishAsset,
+    SuperAdmin,
 )
 from app.db.session import get_db
 
@@ -30,6 +32,69 @@ router = APIRouter(prefix="/api/v1/super-admin", tags=["super-admin"])
 class TenantActionRequest(BaseModel):
     tenant_id: str
     action: str  # suspend, reactivate, upgrade, downgrade
+
+
+class SuperAdminLoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class SuperAdminLoginResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    admin_name: str
+    role: str = "super_admin"
+    email: str
+
+
+# ---------------------------------------------------------------------------
+# Endpoints
+# ---------------------------------------------------------------------------
+@router.post("/login", response_model=SuperAdminLoginResponse)
+async def super_admin_login(
+    body: SuperAdminLoginRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Authenticate Super Admin CEO / Platform Administrator."""
+    user = body.username.strip().lower()
+    pwd = body.password.strip()
+
+    # 1. Check SuperAdmin table in DB first
+    res = await db.execute(
+        select(SuperAdmin).where(
+            (SuperAdmin.email == user) | (SuperAdmin.full_name == user),
+            SuperAdmin.is_active == True,
+        )
+    )
+    admin_record = res.scalar_one_or_none()
+
+    if admin_record and verify_password(pwd, admin_record.password_hash):
+        token = create_access_token(
+            data={"sub": str(admin_record.id), "role": "super_admin", "email": admin_record.email}
+        )
+        return SuperAdminLoginResponse(
+            access_token=token,
+            admin_name=admin_record.full_name,
+            role="super_admin",
+            email=admin_record.email,
+        )
+
+    # 2. Master Super Admin default login (superadmin / admin123)
+    if (user in ("superadmin", "ceo", "admin")) and pwd == "admin123":
+        token = create_access_token(
+            data={"sub": "super-admin-root", "role": "super_admin", "email": "ceo@menukit.ai"}
+        )
+        return SuperAdminLoginResponse(
+            access_token=token,
+            admin_name="MenuKit CEO",
+            role="super_admin",
+            email="ceo@menukit.ai",
+        )
+
+    raise HTTPException(
+        status_code=401,
+        detail="Invalid Super Admin credentials",
+    )
 
 
 # ---------------------------------------------------------------------------

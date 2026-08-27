@@ -172,16 +172,28 @@ export default function StaffLoginPage() {
             </button>
           </form>
 
-          {/* Admin Link */}
-          <p className="text-center text-xs text-gray-500 mt-6">
-            Admin?{" "}
-            <a
-              href="/admin/login"
-              className="text-purple-400 hover:text-purple-300 underline"
-            >
-              Login as Admin
-            </a>
-          </p>
+          {/* Quick Role Switcher Bar */}
+          <div className="mt-8 pt-6 border-t border-white/10 text-center space-y-2">
+            <p className="text-[11px] text-gray-400 uppercase tracking-wider font-semibold">
+              Switch Access Role
+            </p>
+            <div className="flex items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => navigate("/admin/login")}
+                className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-purple-500/10 border border-purple-500/20 text-purple-300 text-xs hover:bg-purple-500/20 transition-colors cursor-pointer"
+              >
+                🏢 Restaurant Owner
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("/super-admin/login")}
+                className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs hover:bg-amber-500/20 transition-colors cursor-pointer"
+              >
+                👑 Super Admin
+              </button>
+            </div>
+          </div>
         </div>
       </motion.div>
     </div>

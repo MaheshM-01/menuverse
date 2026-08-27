@@ -158,6 +158,29 @@ export default function LoginPage() {
               )}
             </motion.button>
           </form>
+
+          {/* Quick Role Switcher Bar */}
+          <div className="mt-6 pt-5 border-t border-white/10 text-center space-y-2">
+            <p className="text-[11px] text-gray-400 uppercase tracking-wider font-semibold">
+              Switch Access Role
+            </p>
+            <div className="flex items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => navigate("/staff/login")}
+                className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs hover:bg-emerald-500/20 transition-colors cursor-pointer"
+              >
+                👨‍🍳 Staff Editor
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("/super-admin/login")}
+                className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs hover:bg-amber-500/20 transition-colors cursor-pointer"
+              >
+                👑 Super Admin
+              </button>
+            </div>
+          </div>
         </div>
       </motion.div>
     </div>
