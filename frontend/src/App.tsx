@@ -22,6 +22,11 @@ import SuperAdminDashboard from "./pages/admin/SuperAdminDashboard";
 import QRManagementPage from "./pages/admin/QRManagementPage";
 import OffersManagementPage from "./pages/admin/OffersManagementPage";
 
+import StaffLoginPage from "./pages/staff/StaffLoginPage";
+import StaffMenuEditorPage from "./pages/staff/StaffMenuEditorPage";
+import StaffLayout from "./layouts/StaffLayout";
+import DiscoverPage from "./pages/DiscoverPage";
+
 import SaaSPlatformLandingPage from "./pages/SaaSPlatformLandingPage";
 
 export default function App() {
@@ -33,6 +38,9 @@ export default function App() {
 
         {/* Legacy QR Onboarding redirect to multi-tenant */}
         <Route path="/menu" element={<Navigate to="/r/hot-chill-resto/table/1" replace />} />
+
+        {/* ===== GLOBAL STORE DISCOVERY ===== */}
+        <Route path="/discover" element={<DiscoverPage />} />
 
         {/* ===== TENANT-SCOPED CUSTOMER FLOW ===== */}
         {/* Master QR / Table Landing */}
@@ -68,6 +76,12 @@ export default function App() {
 
         {/* CEO Super Admin Dashboard */}
         <Route path="/super-admin" element={<SuperAdminDashboard />} />
+
+        {/* ===== STAFF LOGIN & MENU EDITOR ===== */}
+        <Route path="/staff/login" element={<StaffLoginPage />} />
+        <Route path="/staff" element={<StaffLayout />}>
+          <Route path="menu-editor" element={<StaffMenuEditorPage />} />
+        </Route>
 
         {/* Fallback */}
         <Route path="*" element={<Navigate to="/" replace />} />

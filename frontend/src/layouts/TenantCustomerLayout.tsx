@@ -18,6 +18,7 @@ import {
 import { useSessionStore } from "../store/session-store";
 import { useOrderStore } from "../store/order-store";
 import { useCartStore } from "../store/cart-store";
+import LanguageSwitcher from "../components/LanguageSwitcher";
 
 const navItems = [
   { id: "menu", label: "Menu", icon: UtensilsCrossed, path: "menu" },
@@ -91,7 +92,8 @@ export default function TenantCustomerLayout() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1">
+            <LanguageSwitcher />
             <button
               onClick={handleLogout}
               className="p-2 rounded-lg hover:bg-white/5 text-[var(--color-text-muted)] cursor-pointer"

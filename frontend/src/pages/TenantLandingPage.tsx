@@ -14,6 +14,7 @@ import { customerApi, getApiHost } from "../lib/api";
 import { useSessionStore } from "../store/session-store";
 import { useOrderStore } from "../store/order-store";
 import { useCartStore } from "../store/cart-store";
+import WelcomeGreeting from "../components/WelcomeGreeting";
 
 export default function TenantLandingPage() {
   const { slug, tableId } = useParams<{ slug: string; tableId: string }>();
@@ -197,7 +198,7 @@ export default function TenantLandingPage() {
             className="w-full max-w-md z-10"
           >
             <div className="glass rounded-3xl p-8 glow-purple">
-              {/* Header / Hotel Brand Pop-Up Banner */}
+              {/* Header / Hotel Brand Pop-Up Banner + Personalized Greeting */}
               <div className="text-center mb-6">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-500/10 border border-purple-500/20 text-purple-300 text-xs font-semibold mb-3">
                   <Sparkles size={12} className="text-amber-400" />
@@ -208,10 +209,8 @@ export default function TenantLandingPage() {
                     🍽️
                   </div>
                 </div>
-                <h2 className="text-2xl font-extrabold tracking-tight mb-1 text-white">
-                  Welcome to {restaurantName}
-                </h2>
-                <p className="text-[var(--color-text-muted)] text-xs">
+                <WelcomeGreeting tenantName={restaurantName} />
+                <p className="text-[var(--color-text-muted)] text-xs mt-2">
                   Instant QR Ordering • Select mode to begin
                 </p>
               </div>

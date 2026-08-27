@@ -7,7 +7,7 @@
  * - Add to cart + View 3D buttons
  */
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Search,
@@ -25,6 +25,9 @@ import { useCartStore } from "../../store/cart-store";
 import { useSessionStore } from "../../store/session-store";
 import type { MenuResponse, CategoryWithDishes, DishResponse } from "../../lib/types";
 import Dish3DModal from "../../components/Dish3DModal";
+import SearchAutoComplete from "../../components/SearchAutoComplete";
+import DietaryFilterBar, { applyDietaryFilter, type DietaryFilter } from "../../components/DietaryFilterBar";
+import { buildSearchIndex, fuzzySearchDishes } from "../../lib/fuzzy-search";
 
 // Interface for flying animation particle
 interface FlyingParticle {
@@ -96,6 +99,7 @@ export default function MenuPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [addedDishId, setAddedDishId] = useState<string | null>(null);
   const [selected3DDish, setSelected3DDish] = useState<DishResponse | null>(null);
+  const [dietaryFilter, setDietaryFilter] = useState<DietaryFilter>("all");
   const [customerOffers, setCustomerOffers] = useState<any[]>([]);
 
   // Flying particles state
@@ -163,10 +167,16 @@ export default function MenuPage() {
     }, 900);
   };
 
+  // Build Fuse.js search index when menu loads
+  const allDishesFlat = useMemo(() => menu.flatMap((c) => c.dishes), [menu]);
+  useEffect(() => {
+    if (allDishesFlat.length > 0) buildSearchIndex(allDishesFlat);
+  }, [allDishesFlat]);
+
   // Total dishes count across all categories
   const totalDishesCount = menu.reduce((acc, cat) => acc + cat.dishes.length, 0);
 
-  // Filter dishes by search & category
+  // Filter dishes by search, category & dietary filter
   const getFilteredDishes = () => {
     let list: DishResponse[] = [];
     if (activeCategory === "all") {
@@ -176,14 +186,15 @@ export default function MenuPage() {
       list = category ? category.dishes : [];
     }
 
-    if (!searchQuery.trim()) return list;
+    // Apply fuzzy search if query exists
+    if (searchQuery.trim()) {
+      list = fuzzySearchDishes(searchQuery, list);
+    }
 
-    const q = searchQuery.toLowerCase();
-    return list.filter(
-      (d) =>
-        d.name.toLowerCase().includes(q) ||
-        d.description?.toLowerCase().includes(q)
-    );
+    // Apply dietary filter
+    list = applyDietaryFilter(list, dietaryFilter);
+
+    return list;
   };
 
   const filteredDishes = getFilteredDishes();
@@ -253,22 +264,20 @@ export default function MenuPage() {
         ))}
       </AnimatePresence>
 
-      {/* Search Bar + Always Visible Plus (+) Add Menu Button */}
+      {/* Search Bar with Auto-Complete + Always Visible Plus (+) Add Menu Button */}
       <div className="p-4 pb-0 flex items-center gap-2">
-        <div className="relative flex-1">
-          <Search
-            size={18}
-            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)]"
-          />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search dishes, ingredients..."
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl glass border border-white/10 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:border-purple-500/50"
-          />
-        </div>
+        <SearchAutoComplete
+          allDishes={allDishesFlat}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+        />
       </div>
+
+      {/* 🥗 Dietary Filter Pills */}
+      <DietaryFilterBar
+        activeFilter={dietaryFilter}
+        onFilterChange={setDietaryFilter}
+      />
 
       {/* Customer Offers Banner */}
       {customerOffers.length > 0 && (

@@ -32,6 +32,10 @@ from app.api.v1 import (
     tenant_onboard,
     offers,
     reservations,
+    uploads,
+    audit,
+    discovery,
+    ws_menu,
 )
 from app.api.websockets import ws_manager
 from app.core.config import settings
@@ -121,9 +125,15 @@ app.add_middleware(
 
 
 # ---------- Static Files (Uploads) ----------
+# Static Files — Original Uploads
 uploads_dir = Path(__file__).parent / "public" / "uploads"
 uploads_dir.mkdir(parents=True, exist_ok=True)
-app.mount("/uploads", StaticFiles(directory=str(uploads_dir)), name="uploads")
+app.mount("/public-uploads", StaticFiles(directory=str(uploads_dir)), name="public-uploads")
+
+# Static Files — Dish Image Uploads (Phase 3)
+dish_uploads_dir = Path(__file__).parent / "uploads" / "dishes"
+dish_uploads_dir.mkdir(parents=True, exist_ok=True)
+app.mount("/uploads/dishes", StaticFiles(directory=str(dish_uploads_dir)), name="dish-uploads")
 
 # Static Files — Generated 3D Models (.glb)
 models_3d_dir = Path(__file__).parent / "public" / "models_3d"
@@ -154,6 +164,12 @@ app.include_router(super_admin.router)     # /api/v1/super-admin
 app.include_router(tenant_onboard.router)  # /api/v1/tenants
 app.include_router(offers.router)          # /api/v1/offers
 app.include_router(reservations.router)    # /api/v1/reservations
+
+# Phase 3 Routers
+app.include_router(uploads.router, prefix=API_PREFIX)    # /api/v1/uploads
+app.include_router(audit.router, prefix=API_PREFIX)      # /api/v1/audit
+app.include_router(discovery.router, prefix=API_PREFIX)  # /api/v1/discover
+app.include_router(ws_menu.router)                       # /ws/menu/{tenant_slug}
 
 
 # ---------- WebSocket Endpoints ----------

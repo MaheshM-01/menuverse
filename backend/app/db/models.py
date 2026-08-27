@@ -1010,3 +1010,46 @@ class TableReservation(Base):
         Index("idx_res_phone", "customer_phone"),
     )
 
+
+# ---------------------------------------------------------------------------
+# PHASE 3: MENU_AUDIT_LOG — Audit Trail for Menu Changes
+# ---------------------------------------------------------------------------
+class MenuAuditLog(Base):
+    __tablename__ = "menu_audit_log"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+    )
+    entity_type: Mapped[str] = mapped_column(
+        String(20), nullable=False
+    )  # "dish" | "category"
+    entity_id: Mapped[str] = mapped_column(String(50), nullable=False)
+    action: Mapped[str] = mapped_column(
+        String(10), nullable=False
+    )  # "CREATE" | "UPDATE" | "DELETE"
+    before_snapshot: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    after_snapshot: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    changed_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("admins.id"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "action IN ('CREATE', 'UPDATE', 'DELETE')",
+            name="ck_audit_action",
+        ),
+        CheckConstraint(
+            "entity_type IN ('dish', 'category')",
+            name="ck_audit_entity_type",
+        ),
+        Index("idx_audit_tenant", "tenant_id"),
+        Index("idx_audit_entity", "entity_type", "entity_id"),
+        Index("idx_audit_created", "created_at"),
+    )
+
