@@ -1,438 +1,487 @@
 /**
- * Admin View 1: Floor Plan & Crowd Control
- * - Color-coded 4x5 table grid
- * - Rush Mode toggle + Order Pause button
- * - Station Load bars
- * - Live via ws:admin/crowd
+ * Floor Plan Page — Neuralz 4D MenuKit L'Architecture Luxury Light Theme
+ * Enhanced with:
+ * 1. BookMyShow-Style Real-Time Table Locking (5-minute hold with live countdown)
+ * 2. 5-Minute Automated Cleaning Turnover (Auto-resets to EMPTY after 5 mins)
+ * 3. Instant "Mark Cleaned Now" staff override
  */
 
-import { useEffect, useState, useCallback } from "react";
-import { motion } from "framer-motion";
+import { useState, useEffect } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import {
+  Sparkles,
   Zap,
-  Pause,
-  Play,
-  Users,
+  Edit,
+  Lock,
+  Unlock,
+  CheckCircle2,
   Clock,
-  Loader2,
-  Trash2,
+  RefreshCw,
+  X,
 } from "lucide-react";
-import { useAdminStore } from "../../store/admin-store";
-import { adminApi } from "../../lib/api";
-import { useWebSocket } from "../../lib/websocket";
-import type {
-  FloorPlanResponse,
-  CrowdStatusResponse,
-  TableStatus,
-  WSEvent,
-} from "../../lib/types";
+import { tableLockApi } from "../../lib/api";
 
-const statusConfig: Record<
-  string,
-  { color: string; bg: string; label: string; border: string }
-> = {
-  EMPTY: {
-    color: "text-slate-400",
-    bg: "bg-slate-800/50",
-    label: "Empty",
-    border: "border-slate-600/30",
-  },
-  OCCUPIED_BROWSING: {
-    color: "text-blue-400",
-    bg: "bg-blue-900/40",
-    label: "Browsing",
-    border: "border-blue-500/30",
-  },
-  FOOD_COOKING: {
-    color: "text-orange-400",
-    bg: "bg-orange-900/40",
-    label: "Cooking",
-    border: "border-orange-500/30",
-  },
-  FOOD_SERVED: {
-    color: "text-emerald-400",
-    bg: "bg-emerald-900/40",
-    label: "Dining",
-    border: "border-emerald-500/30",
-  },
-  AWAITING_PAYMENT: {
-    color: "text-purple-400",
-    bg: "bg-purple-900/40",
-    label: "Awaiting Pay",
-    border: "border-purple-500/30",
-  },
-  CASH_VERIFICATION: {
-    color: "text-yellow-400",
-    bg: "bg-yellow-900/40",
-    label: "Cash Verify",
-    border: "border-yellow-500/30",
-  },
-  PAID: {
-    color: "text-green-400",
-    bg: "bg-green-900/40",
-    label: "Paid",
-    border: "border-green-500/30",
-  },
-};
+interface FloorPlanProps {
+  theme?: "gold" | "emerald";
+}
 
-export default function FloorPlanPage() {
-  const { jwt, floor_plan, setFloorPlan, updateTableStatus } = useAdminStore();
+type TableStatus = "empty" | "locked" | "browsing" | "cooking" | "dining" | "pay" | "cleaning";
 
-  const [crowdStatus, setCrowdStatus] = useState<CrowdStatusResponse | null>(
-    null
-  );
-  const [stationLoads, setStationLoads] = useState<
-    { name: string; count: number }[]
-  >([]);
-  const [loading, setLoading] = useState(true);
-  const [actionLoading, setActionLoading] = useState<string | null>(null);
+interface FloorTable {
+  id: number;
+  label: string;
+  status: TableStatus;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  secondsLeft?: number;
+  lockedBy?: string;
+}
 
-  // Load floor plan and crowd status
+export default function FloorPlanPage({ theme = "gold" }: FloorPlanProps) {
+  const accent = theme === "emerald" ? "#059669" : "#B8962E";
+  const accentBg = theme === "emerald" ? "rgba(5,150,105,0.10)" : "rgba(184,150,46,0.10)";
+
+  const T = {
+    bg: "#FDFBF7",
+    cardBg: "#FFFFFF",
+    gold: accent,
+    goldLight: accent,
+    goldBg: accentBg,
+    textPrimary: "#1A1A1A",
+    textSecondary: "#6B6B6B",
+    textMuted: "#9E9E9E",
+    border: "#E5E0D5",
+    success: "#22C55E",
+    danger: "#DC2626",
+    locked: "#EAB308",
+    cleaning: "#6366F1",
+  };
+
+  const statusColors: Record<TableStatus, { bg: string; border: string; text: string; label: string }> = {
+    empty: { bg: "#F5F5F5", border: "#D1D5DB", text: "#9CA3AF", label: "Empty" },
+    locked: { bg: "#FEF9C3", border: "#EAB308", text: "#A16207", label: "🔒 Held (Hold)" },
+    browsing: { bg: "#FEF3C7", border: "#FCD34D", text: "#92400E", label: "Browsing" },
+    cooking: { bg: "#DBEAFE", border: "#93C5FD", text: "#1E40AF", label: "Cooking" },
+    dining: { bg: T.goldBg, border: T.gold, text: T.gold, label: "Dining" },
+    pay: { bg: "#FEE2E2", border: "#FCA5A5", text: "#DC2626", label: "Awaiting Pay" },
+    cleaning: { bg: "#EEF2FF", border: "#6366F1", text: "#4338CA", label: "🧹 Cleaning (5m)" },
+  };
+
+  const initialTables: FloorTable[] = [
+    { id: 1, label: "01", status: "dining", x: 8, y: 15, w: 16, h: 18 },
+    { id: 2, label: "02", status: "empty", x: 28, y: 15, w: 16, h: 18 },
+    { id: 3, label: "03", status: "cooking", x: 48, y: 15, w: 16, h: 18 },
+    { id: 4, label: "04", status: "cleaning", x: 68, y: 15, w: 16, h: 18, secondsLeft: 295 },
+    { id: 5, label: "T1", status: "locked", x: 18, y: 52, w: 16, h: 18, secondsLeft: 280, lockedBy: "Guest Karthik" },
+    { id: 6, label: "T2", status: "browsing", x: 42, y: 52, w: 16, h: 18 },
+    { id: 7, label: "T3", status: "pay", x: 65, y: 52, w: 16, h: 18 },
+  ];
+
+  const [tables, setTables] = useState<FloorTable[]>(initialTables);
+  const [selectedTable, setSelectedTable] = useState<FloorTable | null>(null);
+  const [activeStatus, setActiveStatus] = useState(true);
+  const [rushMode, setRushMode] = useState(false);
+
+  // Live Countdown Timer (decreasing secondsLeft every second)
   useEffect(() => {
-    if (jwt) {
-      loadData();
-    }
-  }, [jwt]);
-
-  const loadData = async () => {
-    try {
-      const [fpData, csData, slData] = await Promise.all([
-        adminApi.getFloorPlan(jwt!) as Promise<FloorPlanResponse>,
-        adminApi.getCrowdStatus(jwt!) as Promise<CrowdStatusResponse>,
-        adminApi.getStationLoads(jwt!) as Promise<{
-          stations: { name: string; count: number }[];
-        }>,
-      ]);
-      setFloorPlan(fpData.tables);
-      setCrowdStatus(csData);
-      setStationLoads(slData.stations || []);
-    } catch {
-      // Use default empty state
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // WebSocket for real-time table updates
-  const handleWSMessage = useCallback(
-    (event: WSEvent) => {
-      if (event.event === "table_status") {
-        updateTableStatus(
-          event.table_id as number,
-          event.status as string,
-          event.customer_name as string | undefined
-        );
-      }
-    },
-    [updateTableStatus]
-  );
-
-  useWebSocket({
-    channel: "admin/crowd",
-    onMessage: handleWSMessage,
-    enabled: !!jwt,
-  });
-
-  const handleToggleRush = async () => {
-    if (!jwt || !crowdStatus) return;
-    setActionLoading("rush");
-    try {
-      const newEnabled = !crowdStatus.rush_mode_active;
-      await adminApi.toggleRushMode(
-        { enabled: newEnabled, buffer_min: 10 },
-        jwt
-      );
-      setCrowdStatus((prev) =>
-        prev
-          ? {
-              ...prev,
-              rush_mode_active: newEnabled,
-              rush_buffer_min: newEnabled ? 10 : 0,
+    const timer = setInterval(() => {
+      setTables((prevTables) =>
+        prevTables.map((tbl) => {
+          if ((tbl.status === "cleaning" || tbl.status === "locked") && tbl.secondsLeft !== undefined) {
+            if (tbl.secondsLeft <= 1) {
+              // Timer expired! Auto-transition to empty
+              return { ...tbl, status: "empty", secondsLeft: undefined, lockedBy: undefined };
             }
-          : prev
+            return { ...tbl, secondsLeft: tbl.secondsLeft - 1 };
+          }
+          return tbl;
+        })
       );
-    } catch {
-      // Error silently
-    } finally {
-      setActionLoading(null);
-    }
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, []);
+
+  const formatTimer = (seconds?: number) => {
+    if (seconds === undefined) return "";
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
   };
 
-  const handlePauseOrders = async () => {
-    if (!jwt) return;
-    setActionLoading("pause");
+  // Staff mark cleaned
+  const handleMarkCleaned = async (tableId: number) => {
     try {
-      await adminApi.pauseOrders({ duration_min: 10 }, jwt);
-      setCrowdStatus((prev) =>
-        prev
-          ? { ...prev, orders_paused: true, pause_remaining_sec: 600 }
-          : prev
-      );
+      await tableLockApi.markCleaned(tableId);
     } catch {
-      // Error silently
-    } finally {
-      setActionLoading(null);
+      // Fallback local state update
     }
-  };
-
-  const handleClearTable = async (tableId: number) => {
-    if (!jwt) return;
-    setActionLoading(`clear-${tableId}`);
-    try {
-      await adminApi.clearTable(tableId, jwt);
-      updateTableStatus(tableId, "EMPTY");
-    } catch {
-      // Error silently
-    } finally {
-      setActionLoading(null);
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <Loader2 size={32} className="animate-spin text-purple-400" />
-      </div>
+    setTables((prev) =>
+      prev.map((tbl) =>
+        tbl.id === tableId
+          ? { ...tbl, status: "empty", secondsLeft: undefined }
+          : tbl
+      )
     );
-  }
+    setSelectedTable(null);
+  };
 
-  const occupied = floor_plan.filter((t) => t.status !== "EMPTY").length;
+  // Simulate BookMyShow Lock
+  const handleSimulateLock = (tableId: number) => {
+    setTables((prev) =>
+      prev.map((tbl) =>
+        tbl.id === tableId
+          ? { ...tbl, status: "locked", secondsLeft: 300, lockedBy: "Guest Online" }
+          : tbl
+      )
+    );
+  };
+
+  // Simulate Payment Completed -> 5-min Cleaning
+  const handleSimulatePaymentCleaning = (tableId: number) => {
+    setTables((prev) =>
+      prev.map((tbl) =>
+        tbl.id === tableId
+          ? { ...tbl, status: "cleaning", secondsLeft: 300 }
+          : tbl
+      )
+    );
+  };
 
   return (
-    <div className="space-y-6">
-      {/* ---- KPI Cards ---- */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <KPICard
-          label="Total Tables"
-          value={floor_plan.length.toString()}
-          icon={<Users size={18} />}
-          color="text-purple-400"
-        />
-        <KPICard
-          label="Occupied"
-          value={occupied.toString()}
-          icon={<Users size={18} />}
-          color="text-blue-400"
-        />
-        <KPICard
-          label="Active Orders"
-          value={(crowdStatus?.active_orders_count || 0).toString()}
-          icon={<Clock size={18} />}
-          color="text-orange-400"
-        />
-        <KPICard
-          label="Rush Mode"
-          value={crowdStatus?.rush_mode_active ? "ACTIVE" : "OFF"}
-          icon={<Zap size={18} />}
-          color={
-            crowdStatus?.rush_mode_active
-              ? "text-red-400"
-              : "text-emerald-400"
-          }
-        />
-      </div>
+    <div style={{ padding: "1.75rem 2rem", maxWidth: "1280px", margin: "0 auto", fontFamily: "'Inter', sans-serif" }}>
+      {/* Header */}
+      <div style={{ marginBottom: "1.5rem", display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: "1rem" }}>
+        <div>
+          <h1 style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: "2rem", fontWeight: 700, color: T.textPrimary }}>
+            Floor Plan & Table Turnover
+          </h1>
+          <p style={{ fontSize: "0.85rem", color: T.textSecondary, marginTop: "0.25rem" }}>
+            BookMyShow-Style Real-Time Table Locking (5m Hold) & Automated 5-Minute Cleaning Turnover.
+          </p>
+        </div>
 
-      {/* ---- Crowd Controls ---- */}
-      <div className="glass rounded-2xl p-5">
-        <h3 className="text-sm font-semibold mb-4 flex items-center gap-2">
-          <Zap size={16} className="text-amber-400" />
-          Crowd Control
-        </h3>
-        <div className="flex flex-wrap gap-3">
-          <motion.button
-            onClick={handleToggleRush}
-            disabled={actionLoading === "rush"}
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            className={`px-5 py-2.5 rounded-xl font-medium text-sm flex items-center gap-2 transition-all cursor-pointer ${
-              crowdStatus?.rush_mode_active
-                ? "bg-red-500/20 text-red-400 border border-red-500/30"
-                : "bg-amber-500/20 text-amber-400 border border-amber-500/30"
-            }`}
+        {/* Controls */}
+        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+          <button
+            onClick={() => handleSimulateLock(2)}
+            style={{
+              padding: "0.55rem 1rem",
+              borderRadius: "8px",
+              border: "1px solid #EAB308",
+              background: "#FEF9C3",
+              color: "#A16207",
+              fontSize: "0.78rem",
+              fontWeight: 700,
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              gap: "0.4rem",
+            }}
           >
-            {actionLoading === "rush" ? (
-              <Loader2 size={14} className="animate-spin" />
-            ) : (
-              <Zap size={14} />
-            )}
-            {crowdStatus?.rush_mode_active
-              ? "Disable Rush Mode"
-              : "Enable Rush Mode (+10m)"}
-          </motion.button>
+            <Lock size={14} /> Simulate BookMyShow Lock (T2)
+          </button>
 
-          <motion.button
-            onClick={handlePauseOrders}
-            disabled={
-              actionLoading === "pause" || crowdStatus?.orders_paused
-            }
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            className={`px-5 py-2.5 rounded-xl font-medium text-sm flex items-center gap-2 transition-all cursor-pointer ${
-              crowdStatus?.orders_paused
-                ? "bg-red-500/20 text-red-400 border border-red-500/30"
-                : "bg-white/5 text-[var(--color-text-secondary)] border border-[var(--color-border)]"
-            }`}
+          <button
+            onClick={() => handleSimulatePaymentCleaning(1)}
+            style={{
+              padding: "0.55rem 1rem",
+              borderRadius: "8px",
+              border: "1px solid #6366F1",
+              background: "#EEF2FF",
+              color: "#4338CA",
+              fontSize: "0.78rem",
+              fontWeight: 700,
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              gap: "0.4rem",
+            }}
           >
-            {actionLoading === "pause" ? (
-              <Loader2 size={14} className="animate-spin" />
-            ) : crowdStatus?.orders_paused ? (
-              <Play size={14} />
-            ) : (
-              <Pause size={14} />
-            )}
-            {crowdStatus?.orders_paused
-              ? "Orders Paused"
-              : "Pause Orders (10m)"}
-          </motion.button>
+            <Clock size={14} /> Trigger 5m Cleaning (T1)
+          </button>
+
+          <button
+            onClick={() => setRushMode(!rushMode)}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "0.4rem",
+              padding: "0.55rem 1rem",
+              borderRadius: "8px",
+              border: `1px solid ${rushMode ? T.gold : T.border}`,
+              background: rushMode ? T.goldBg : T.cardBg,
+              color: rushMode ? T.gold : T.textSecondary,
+              fontSize: "0.8rem",
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
+            <Zap size={15} color={rushMode ? T.gold : T.textMuted} />
+            Rush Mode
+          </button>
         </div>
       </div>
 
-      {/* ---- Station Loads ---- */}
-      {stationLoads.length > 0 && (
-        <div className="glass rounded-2xl p-5">
-          <h3 className="text-sm font-semibold mb-4">Station Load</h3>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            {stationLoads.map((station) => (
-              <div
-                key={station.name}
-                className="bg-white/5 rounded-xl p-3 text-center"
-              >
-                <p className="text-xs text-[var(--color-text-muted)] mb-1">
-                  {station.name}
-                </p>
-                <p className="text-xl font-bold">{station.count}</p>
-                <div className="mt-2 h-1.5 rounded-full bg-white/5 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-purple-500 to-cyan-500 transition-all"
-                    style={{
-                      width: `${Math.min(
-                        (station.count / 20) * 100,
-                        100
-                      )}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* ---- Floor Plan Grid ---- */}
-      <div className="glass rounded-2xl p-5">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-sm font-semibold">Floor Plan</h3>
-          <div className="flex gap-3 flex-wrap">
-            {Object.entries(statusConfig).map(([key, cfg]) => (
-              <span
-                key={key}
-                className={`flex items-center gap-1 text-[10px] ${cfg.color}`}
-              >
-                <span
-                  className={`w-2 h-2 rounded-full ${cfg.bg.replace(
-                    /\/\d+/,
-                    ""
-                  )} ${key === "CASH_VERIFICATION" ? "animate-pulse" : ""}`}
-                  style={{
-                    backgroundColor:
-                      key === "EMPTY"
-                        ? "#475569"
-                        : key === "OCCUPIED_BROWSING"
-                        ? "#3b82f6"
-                        : key === "FOOD_COOKING"
-                        ? "#f97316"
-                        : key === "FOOD_SERVED"
-                        ? "#10b981"
-                        : key === "AWAITING_PAYMENT"
-                        ? "#a855f7"
-                        : key === "CASH_VERIFICATION"
-                        ? "#eab308"
-                        : "#22c55e",
-                  }}
-                />
-                {cfg.label}
-              </span>
-            ))}
-          </div>
+      {/* Main Floor Plan Area */}
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        style={{
+          background: T.cardBg,
+          borderRadius: "16px",
+          border: `1px solid ${T.border}`,
+          padding: "2rem",
+          marginBottom: "1.5rem",
+          position: "relative",
+          minHeight: "480px",
+          boxShadow: "0 2px 12px rgba(0,0,0,0.03)",
+        }}
+      >
+        <div style={{ position: "absolute", top: "1rem", left: "1.5rem", fontSize: "0.65rem", color: T.textMuted, textTransform: "uppercase", letterSpacing: "0.1em" }}>
+          Main Dining Hall — Live Seating Matrix
         </div>
 
-        <div className="grid grid-cols-4 lg:grid-cols-5 gap-3">
-          {(floor_plan.length > 0
-            ? floor_plan
-            : Array.from({ length: 20 }, (_, i) => ({
-                table_id: i + 1,
-                status: "EMPTY",
-                capacity: 4,
-                is_occupied: false,
-                customer_name: null,
-                current_order_id: null,
-              }))
-          ).map((table: TableStatus) => {
-            const cfg = statusConfig[table.status] || statusConfig.EMPTY;
-            const isCashVerify = table.status === "CASH_VERIFICATION";
-            const isPaid = table.status === "PAID";
+        {/* Tables Matrix */}
+        <div style={{ position: "relative", width: "100%", height: "420px" }}>
+          {tables.map((table) => {
+            const sc = statusColors[table.status];
+            const isCleaning = table.status === "cleaning";
+            const isLocked = table.status === "locked";
 
             return (
               <motion.div
-                key={table.table_id}
-                whileHover={{ scale: 1.05 }}
-                className={`rounded-xl p-3 border cursor-pointer transition-all ${cfg.bg} ${cfg.border} ${
-                  isCashVerify ? "animate-pulse-glow" : ""
-                }`}
+                key={table.id}
+                onClick={() => setSelectedTable(table)}
+                whileHover={{ scale: 1.04 }}
+                style={{
+                  position: "absolute",
+                  left: `${table.x}%`,
+                  top: `${table.y}%`,
+                  width: `${table.w}%`,
+                  height: `${table.h}%`,
+                  minWidth: "110px",
+                  minHeight: "95px",
+                  background: sc.bg,
+                  border: `2px solid ${sc.border}`,
+                  borderRadius: "14px",
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  cursor: "pointer",
+                  transition: "all 0.2s",
+                  boxShadow: isLocked || isCleaning ? "0 4px 14px rgba(0,0,0,0.08)" : "0 1px 4px rgba(0,0,0,0.04)",
+                  padding: "0.5rem",
+                }}
               >
-                <div className="text-center">
-                  <p className={`text-lg font-bold ${cfg.color}`}>
-                    #{table.table_id}
-                  </p>
-                  <p className="text-[10px] text-[var(--color-text-muted)] mt-0.5">
-                    {cfg.label}
-                  </p>
-                  {table.customer_name && (
-                    <p className="text-[10px] text-[var(--color-text-secondary)] mt-1 truncate">
-                      {table.customer_name}
-                    </p>
-                  )}
-                  {isPaid && (
-                    <button
-                      onClick={() => handleClearTable(table.table_id)}
-                      disabled={actionLoading === `clear-${table.table_id}`}
-                      className="mt-2 px-2 py-1 rounded-lg bg-slate-700/50 text-[10px] text-slate-300 flex items-center gap-1 mx-auto hover:bg-slate-600/50 transition-colors cursor-pointer"
-                    >
-                      {actionLoading === `clear-${table.table_id}` ? (
-                        <Loader2 size={10} className="animate-spin" />
-                      ) : (
-                        <Trash2 size={10} />
-                      )}
-                      Clear
-                    </button>
-                  )}
+                {/* Status Header */}
+                <div style={{ display: "flex", alignItems: "center", gap: "0.3rem", marginBottom: "0.2rem" }}>
+                  {isLocked && <Lock size={12} color="#A16207" />}
+                  {isCleaning && <RefreshCw size={12} color="#4338CA" className="animate-spin" />}
+                  <span style={{ fontSize: "0.6rem", fontWeight: 800, color: sc.text, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                    {sc.label}
+                  </span>
                 </div>
+
+                {/* Table Label */}
+                <span style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: "1.4rem", fontWeight: 700, color: sc.text }}>
+                  {table.label}
+                </span>
+
+                {/* Live Countdown Timer for Locked or Cleaning */}
+                {(isCleaning || isLocked) && table.secondsLeft !== undefined && (
+                  <div style={{ marginTop: "0.25rem", padding: "0.15rem 0.5rem", borderRadius: "10px", background: isCleaning ? "#4338CA" : "#A16207", color: "#FFFFFF", fontSize: "0.68rem", fontWeight: 800, fontFamily: "monospace", display: "flex", alignItems: "center", gap: "0.25rem" }}>
+                    <Clock size={10} /> {formatTimer(table.secondsLeft)}
+                  </div>
+                )}
+
+                {/* Instant "Mark Clean" button on card */}
+                {isCleaning && (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleMarkCleaned(table.id);
+                    }}
+                    style={{
+                      marginTop: "0.35rem",
+                      padding: "0.2rem 0.5rem",
+                      borderRadius: "6px",
+                      border: "1px solid #6366F1",
+                      background: "#FFFFFF",
+                      color: "#4338CA",
+                      fontSize: "0.62rem",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Mark Cleaned
+                  </button>
+                )}
               </motion.div>
             );
           })}
         </div>
-      </div>
-    </div>
-  );
-}
+      </motion.div>
 
-// KPI Card component
-function KPICard({
-  label,
-  value,
-  icon,
-  color,
-}: {
-  label: string;
-  value: string;
-  icon: React.ReactNode;
-  color: string;
-}) {
-  return (
-    <div className="glass rounded-xl p-4">
-      <div className={`flex items-center gap-2 mb-2 ${color}`}>{icon}</div>
-      <p className="text-2xl font-bold">{value}</p>
-      <p className="text-xs text-[var(--color-text-muted)] mt-1">{label}</p>
+      {/* Legend */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: "1.5rem",
+          padding: "0.85rem 1.5rem",
+          borderRadius: "12px",
+          background: T.cardBg,
+          border: `1px solid ${T.border}`,
+          flexWrap: "wrap",
+        }}
+      >
+        {Object.entries(statusColors).map(([key, val]) => (
+          <div key={key} style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+            <div
+              style={{
+                width: "12px",
+                height: "12px",
+                borderRadius: key === "cooking" ? "2px" : "50%",
+                background: val.bg,
+                border: `2px solid ${val.border}`,
+              }}
+            />
+            <span style={{ fontSize: "0.72rem", fontWeight: 700, color: T.textSecondary, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+              {val.label}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      {/* Table Detail Modal */}
+      <AnimatePresence>
+        {selectedTable && (
+          <div
+            onClick={() => setSelectedTable(null)}
+            style={{
+              position: "fixed",
+              inset: 0,
+              background: "rgba(0,0,0,0.4)",
+              backdropFilter: "blur(4px)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              zIndex: 100,
+            }}
+          >
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                background: "#FFFFFF",
+                borderRadius: "16px",
+                padding: "1.75rem",
+                width: "360px",
+                boxShadow: "0 20px 40px rgba(0,0,0,0.15)",
+                border: `1px solid ${T.border}`,
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem" }}>
+                <h3 style={{ fontSize: "1.2rem", fontWeight: 700, margin: 0, color: T.textPrimary }}>
+                  Table {selectedTable.label} Details
+                </h3>
+                <button
+                  onClick={() => setSelectedTable(null)}
+                  style={{ background: "none", border: "none", cursor: "pointer", color: T.textMuted }}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div style={{ marginBottom: "1.25rem" }}>
+                <div style={{ fontSize: "0.8rem", color: T.textSecondary }}>Current Status:</div>
+                <div style={{ fontSize: "1rem", fontWeight: 800, color: statusColors[selectedTable.status].text, textTransform: "uppercase", marginTop: "0.2rem" }}>
+                  {statusColors[selectedTable.status].label}
+                </div>
+                {selectedTable.secondsLeft !== undefined && (
+                  <div style={{ fontSize: "0.82rem", color: "#6B6B6B", marginTop: "0.4rem" }}>
+                    Remaining Countdown: <strong>{formatTimer(selectedTable.secondsLeft)}</strong>
+                  </div>
+                )}
+              </div>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+                {selectedTable.status === "cleaning" && (
+                  <button
+                    onClick={() => handleMarkCleaned(selectedTable.id)}
+                    style={{
+                      padding: "0.65rem",
+                      borderRadius: "8px",
+                      border: "none",
+                      background: "#22C55E",
+                      color: "#FFFFFF",
+                      fontSize: "0.82rem",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: "0.4rem",
+                    }}
+                  >
+                    <CheckCircle2 size={16} /> Mark Cleaned & Ready Now
+                  </button>
+                )}
+
+                {selectedTable.status === "locked" && (
+                  <button
+                    onClick={() => handleMarkCleaned(selectedTable.id)}
+                    style={{
+                      padding: "0.65rem",
+                      borderRadius: "8px",
+                      border: "none",
+                      background: "#DC2626",
+                      color: "#FFFFFF",
+                      fontSize: "0.82rem",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: "0.4rem",
+                    }}
+                  >
+                    <Unlock size={16} /> Force Unlock Table
+                  </button>
+                )}
+
+                {selectedTable.status === "empty" && (
+                  <button
+                    onClick={() => {
+                      handleSimulateLock(selectedTable.id);
+                      setSelectedTable(null);
+                    }}
+                    style={{
+                      padding: "0.65rem",
+                      borderRadius: "8px",
+                      border: "none",
+                      background: "#B8962E",
+                      color: "#FFFFFF",
+                      fontSize: "0.82rem",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Hold Table (BookMyShow Lock)
+                  </button>
+                )}
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

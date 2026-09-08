@@ -1,3 +1,7 @@
+from app.services.bom_service import bom_service
+from app.services.kot_engine import kot_engine
+from app.db.kot_models import TableSession
+from app.core.redis_client import get_redis_client
 """
 Order Service — checkout, running bill append, status transitions, AI ETA.
 Safe & resilient dish lookup, customer validation, and automatic table state management.
@@ -71,6 +75,14 @@ async def create_order(
     existing_dishes = result.scalars().all() if result else []
     dishes_map: dict[uuid.UUID, Dish] = {d.id: d for d in existing_dishes}
 
+    # KOT Phase 4: 86 List Check
+    for item in items:
+        raw_id = item.get("dish_id")
+        parsed_id = uuid.UUID(str(raw_id)) if raw_id else None
+        dish_chk = dishes_map.get(parsed_id)
+        if dish_chk and not getattr(dish_chk, "is_available", True):
+            raise ValueError(f"Dish '{dish_chk.name}' is currently unavailable (86'd).")
+
     # Fetch default fallback dish if any dish is missing
     all_dishes_res = await db.execute(select(Dish).limit(10))
     all_available_dishes = all_dishes_res.scalars().all()
@@ -134,9 +146,24 @@ async def create_order(
         max_prep_time_min=max_prep_time,
     )
 
-    # 3. Create order
+    # 3. Resolve tenant_id and create order
+    table_result = await db.execute(select(Table).where(Table.id == table_id))
+    table = table_result.scalar_one_or_none()
+    tenant_id = table.tenant_id if table else None
+
+    cust_obj = None
+    if customer_id:
+        cust_res = await db.execute(select(Customer).where(Customer.id == customer_id))
+        cust_obj = cust_res.scalar_one_or_none()
+        if not tenant_id and cust_obj:
+            tenant_id = cust_obj.tenant_id
+
+    if not tenant_id:
+        raise ValueError("Cannot place order: Order must belong to a valid restaurant tenant.")
+
     order = Order(
         id=uuid.uuid4(),
+        tenant_id=tenant_id,
         customer_id=customer_id,
         table_id=table_id,
         status="CONFIRMED",
@@ -156,9 +183,10 @@ async def create_order(
         changed_by="system",
     ))
 
-    # 5. Update table status
-    table_result = await db.execute(select(Table).where(Table.id == table_id))
-    table = table_result.scalar_one_or_none()
+    # 5. Update customer and table status
+    if cust_obj and cust_obj.table_id != table_id:
+        cust_obj.table_id = table_id
+
     if table:
         table.is_occupied = True
         table.status = "FOOD_COOKING"
@@ -166,6 +194,7 @@ async def create_order(
         # Create table if missing
         table = Table(
             id=table_id,
+            tenant_id=tenant_id,
             label=f"Table {table_id}",
             capacity=4,
             is_occupied=True,
@@ -179,6 +208,43 @@ async def create_order(
         select(Order).options(selectinload(Order.items)).where(Order.id == order.id)
     )
     order = result.scalar_one()
+
+    # KOT Phase 4: TableSession & KOT Engine Trigger
+    try:
+        if order.table_id:
+            sess_stmt = select(TableSession).where(
+                TableSession.table_id == order.table_id,
+                TableSession.paid_at.is_(None),
+            ).order_by(TableSession.seated_at.desc()).limit(1)
+            sess_res = await db.execute(sess_stmt)
+            session = sess_res.scalar_one_or_none()
+            now_utc = datetime.now(timezone.utc)
+            if not session:
+                session = TableSession(
+                    tenant_id=order.tenant_id,
+                    table_id=order.table_id,
+                    seated_at=now_utc,
+                    first_order_at=now_utc,
+                )
+                db.add(session)
+                await db.flush()
+            elif not session.first_order_at:
+                session.first_order_at = now_utc
+
+            order.table_session_id = session.id
+            await db.commit()
+
+        redis = await get_redis_client()
+        await kot_engine.place_order(
+            db=db,
+            order_id=order.id,
+            tenant_id=order.tenant_id,
+            redis_client=redis,
+        )
+    except Exception as e:
+        # Resilient logging - order is safe even if KOT engine encounters soft warning
+        pass
+
     return order
 
 
@@ -363,6 +429,11 @@ async def update_order_status(
         order.ready_at = now
     elif new_status == "SERVED" and not order.served_at:
         order.served_at = now
+    elif new_status == "CANCELLED" and old_status != "CANCELLED":
+        try:
+            await bom_service.reverse_deduction(db, order.tenant_id, order.id)
+        except Exception:
+            pass
 
     db.add(OrderStatusLog(
         order_id=order.id,

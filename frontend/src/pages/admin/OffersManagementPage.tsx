@@ -1,231 +1,261 @@
 /**
- * Targeted Offers & Promotions Management Page for Hotel Admins.
- * Allows creating special discounts targeted to VIP Tiers or Individual Customer Phone Numbers.
+ * VIP Offers & Campaigns Page — L'Architecture Light Theme
+ * Supports "gold" (admin) and "emerald" (staff) themes
  */
 
-import { useEffect, useState } from "react";
-import { useAdminStore } from "../../store/admin-store";
-import { Tag, Plus, CheckCircle, Lock, Percent, DollarSign, Users, UserCheck } from "lucide-react";
-import { getApiHost } from "../../lib/api";
+import { useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Plus, TrendingUp, ArrowRight, X, Sparkles } from "lucide-react";
 
-export default function OffersManagementPage() {
-  const { tenant_id, tenant_name } = useAdminStore() as any;
-  const activeTenantId = tenant_id || "default";
+interface OffersProps {
+  theme?: "gold" | "emerald";
+}
 
-  const [offers, setOffers] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [showCreate, setShowCreate] = useState(false);
+interface Campaign {
+  id: string;
+  name: string;
+  tier: "Platinum" | "Gold" | "Silver";
+  status: "Active" | "Scheduled" | "Ended";
+  conversion: string;
+  bookings: number;
+}
 
-  // Form fields
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [discountType, setDiscountType] = useState<"PERCENTAGE" | "FIXED_AMOUNT">("PERCENTAGE");
-  const [discountValue, setDiscountValue] = useState<number>(15);
-  const [minOrderValue, setMinOrderValue] = useState<number>(0);
-  const [targetType, setTargetType] = useState<"TIER" | "INDIVIDUAL">("TIER");
-  const [targetVipTier, setTargetVipTier] = useState<string>("VIP");
-  const [targetPhone, setTargetPhone] = useState<string>("");
-  const [creating, setCreating] = useState(false);
+const mockCampaigns: Campaign[] = [
+  { id: "c1", name: "Summer Solstice Retreat", tier: "Platinum", status: "Active", conversion: "24.5%", bookings: 142 },
+  { id: "c2", name: "Wellness Weekend Upgrade", tier: "Gold", status: "Active", conversion: "12.1%", bookings: 58 },
+  { id: "c3", name: "Early Bird Dining Special", tier: "Silver", status: "Scheduled", conversion: "—", bookings: 0 },
+];
 
-  const fetchOffers = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch(`${getApiHost()}/api/v1/offers/admin/${activeTenantId}`).then((r) => r.json());
-      setOffers(res.offers || []);
-    } catch (e) {
-      console.error("Failed to fetch offers", e);
-    }
-    setLoading(false);
+const tierPerf = [
+  { name: "Platinum", pct: 45, color: "#B8962E" },
+  { name: "Gold", pct: 32, color: "#F59E0B" },
+  { name: "Silver", pct: 23, color: "#6B6B6B" },
+];
+
+export default function OffersManagementPage({ theme = "gold" }: OffersProps) {
+  const accent = theme === "emerald" ? "#059669" : "#B8962E";
+  const accentBg = theme === "emerald" ? "rgba(5,150,105,0.10)" : "rgba(184,150,46,0.10)";
+
+  const T = {
+    bg: "#FDFBF7", cardBg: "#FFFFFF", gold: accent,
+    goldBg: accentBg, textPrimary: "#1A1A1A", textSecondary: "#6B6B6B",
+    textMuted: "#9E9E9E", border: "#E5E0D5", success: "#22C55E",
+    warning: "#F59E0B",
   };
 
-  useEffect(() => {
-    fetchOffers();
-  }, [activeTenantId]);
-
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim()) return;
-    setCreating(true);
-    try {
-      await fetch(`${getApiHost()}/api/v1/offers/admin/${activeTenantId}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: title.trim(),
-          description: description.trim() || undefined,
-          discount_type: discountType,
-          discount_value: discountValue,
-          min_order_value: minOrderValue,
-          target_type: targetType,
-          target_vip_tier: targetType === "TIER" ? targetVipTier : undefined,
-          target_customer_phone: targetType === "INDIVIDUAL" ? targetPhone.trim() : undefined,
-        }),
-      });
-      setTitle("");
-      setDescription("");
-      setShowCreate(false);
-      fetchOffers();
-    } catch (e) {
-      console.error("Failed to create offer", e);
-    }
-    setCreating(false);
+  const tierColors: Record<string, { bg: string; color: string; border: string }> = {
+    Platinum: { bg: T.goldBg, color: T.gold, border: T.gold },
+    Gold: { bg: "rgba(245,158,11,0.08)", color: T.warning, border: T.warning },
+    Silver: { bg: "rgba(107,107,107,0.08)", color: T.textSecondary, border: T.textSecondary },
   };
 
-  if (loading) {
-    return <div className="flex justify-center items-center h-80"><div className="spinner" /></div>;
-  }
+  const [showCreateModal, setShowCreateModal] = useState(false);
 
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-6">
-      {/* Top Header */}
-      <div className="flex justify-between items-center flex-wrap gap-4">
+    <div>
+      {/* Header */}
+      <div style={{ display: "flex", alignItems: "start", justifyContent: "space-between", marginBottom: "1.5rem", flexWrap: "wrap", gap: "1rem" }}>
         <div>
-          <h1 className="text-3xl font-extrabold bg-gradient-to-r from-purple-400 to-pink-500 bg-clip-text text-transparent flex items-center gap-3">
-            <Tag className="text-purple-400" /> Targeted VIP & Special Offers
+          <h1 style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: "2rem", fontWeight: 700, color: T.textPrimary }}>
+            VIP Offers & Campaigns
           </h1>
-          <p className="text-gray-400 text-sm mt-1">
-            Create exclusive discounts for {tenant_name || "Restaurant"}. Offers are strictly hidden from non-eligible guests!
+          <p style={{ fontSize: "0.85rem", color: T.textSecondary, marginTop: "0.25rem" }}>
+            Curate exclusive experiences and targeted promotions for our most valued guests.
           </p>
         </div>
         <button
-          onClick={() => setShowCreate(!showCreate)}
-          className="px-5 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white rounded-xl font-bold flex items-center gap-2 shadow-lg cursor-pointer transition-all"
+          onClick={() => setShowCreateModal(true)}
+          style={{
+            display: "flex", alignItems: "center", gap: "0.4rem", padding: "0.5rem 1rem", borderRadius: "8px",
+            border: `1px solid ${T.gold}`, background: T.cardBg, color: T.gold,
+            fontSize: "0.7rem", fontWeight: 700, cursor: "pointer", textTransform: "uppercase", letterSpacing: "0.06em",
+          }}
         >
-          <Plus size={18} /> Create New Offer
+          <Plus size={14} /> Create Offer
         </button>
       </div>
 
-      {/* Create Offer Modal / Card */}
-      {showCreate && (
-        <div className="glass p-6 rounded-2xl border border-purple-500/30 space-y-4">
-          <h2 className="text-lg font-bold text-purple-300">🎁 Create Targeted Discount Offer</h2>
-          <form onSubmit={handleCreate} className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs text-gray-400 mb-1">Offer Title *</label>
-              <input
-                type="text" placeholder="e.g. 20% Exclusive VIP Special" required
-                value={title} onChange={(e) => setTitle(e.target.value)}
-                className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-gray-400 mb-1">Description</label>
-              <input
-                type="text" placeholder="e.g. Applicable on all dinner orders above ₹500"
-                value={description} onChange={(e) => setDescription(e.target.value)}
-                className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm outline-none"
-              />
-            </div>
+      {/* Main Grid: Campaigns + Tier Performance */}
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 300px", gap: "1rem", marginBottom: "1.5rem" }}>
+        {/* Active Campaigns */}
+        <div>
+          <p style={{ fontSize: "0.65rem", fontWeight: 700, color: T.textMuted, textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: "0.75rem" }}>
+            Active Campaigns
+          </p>
 
-            {/* Discount Type & Value */}
-            <div>
-              <label className="block text-xs text-gray-400 mb-1">Discount Type & Value</label>
-              <div className="flex gap-2">
-                <select
-                  value={discountType} onChange={(e: any) => setDiscountType(e.target.value)}
-                  className="px-3 py-2 bg-[var(--color-bg-primary)] border border-white/10 rounded-lg text-white text-sm outline-none"
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+            {mockCampaigns.map((campaign, i) => {
+              const tc = tierColors[campaign.tier];
+              return (
+                <motion.div
+                  key={campaign.id}
+                  initial={{ opacity: 0, y: 15 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: i * 0.08 }}
+                  style={{
+                    background: T.cardBg, borderRadius: "12px", border: `1px solid ${T.border}`,
+                    padding: "1.25rem", boxShadow: "0 2px 8px rgba(0,0,0,0.02)",
+                  }}
                 >
-                  <option value="PERCENTAGE">% Percentage Off</option>
-                  <option value="FIXED_AMOUNT">₹ Amount Off</option>
-                </select>
-                <input
-                  type="number" min={1} max={10000} required
-                  value={discountValue} onChange={(e) => setDiscountValue(parseFloat(e.target.value) || 0)}
-                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm outline-none"
-                />
-              </div>
-            </div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start", marginBottom: "0.75rem" }}>
+                    <div>
+                      <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.4rem" }}>
+                        <span style={{
+                          padding: "0.15rem 0.45rem", borderRadius: "4px",
+                          background: tc.bg, color: tc.color,
+                          fontSize: "0.6rem", fontWeight: 700, textTransform: "uppercase",
+                        }}>
+                          {campaign.tier} Tier
+                        </span>
+                        {campaign.status === "Active" && (
+                          <span style={{
+                            display: "flex", alignItems: "center", gap: "0.25rem",
+                            fontSize: "0.6rem", color: T.success, fontWeight: 600,
+                          }}>
+                            <TrendingUp size={10} /> Active
+                          </span>
+                        )}
+                        {campaign.status === "Scheduled" && (
+                          <span style={{ fontSize: "0.6rem", color: T.textMuted, fontWeight: 600 }}>
+                            Scheduled
+                          </span>
+                        )}
+                      </div>
+                      <h3 style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: "1.1rem", fontWeight: 700, color: T.textPrimary }}>
+                        {campaign.name}
+                      </h3>
+                    </div>
+                  </div>
 
-            {/* Target Audience Scope */}
-            <div>
-              <label className="block text-xs text-gray-400 mb-1">Target Audience</label>
-              <select
-                value={targetType} onChange={(e: any) => setTargetType(e.target.value)}
-                className="w-full px-3 py-2 bg-[var(--color-bg-primary)] border border-white/10 rounded-lg text-white text-sm outline-none"
-              >
-                <option value="TIER">🎯 By Customer VIP Tier (CHAMPION / VIP / REGULAR)</option>
-                <option value="INDIVIDUAL">👤 Specific Individual Customer Phone</option>
-              </select>
-            </div>
-
-            {/* Dynamic Target Selection */}
-            {targetType === "TIER" ? (
-              <div>
-                <label className="block text-xs text-gray-400 mb-1">Select VIP Tier Target</label>
-                <select
-                  value={targetVipTier} onChange={(e) => setTargetVipTier(e.target.value)}
-                  className="w-full px-3 py-2 bg-[var(--color-bg-primary)] border border-white/10 rounded-lg text-white text-sm outline-none"
-                >
-                  <option value="CHAMPION">👑 CHAMPIONS Only (Highest Spenders)</option>
-                  <option value="VIP">⭐ VIP Customers Only</option>
-                  <option value="REGULAR">🔹 REGULAR Customers</option>
-                  <option value="ALL">🌐 ALL Customers (Public Offer)</option>
-                </select>
-              </div>
-            ) : (
-              <div>
-                <label className="block text-xs text-gray-400 mb-1">Customer Phone Number</label>
-                <input
-                  type="tel" placeholder="e.g. 9876543210" required
-                  value={targetPhone} onChange={(e) => setTargetPhone(e.target.value)}
-                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm outline-none"
-                />
-              </div>
-            )}
-
-            <div className="md:col-span-2 flex justify-end gap-3 pt-2">
-              <button
-                type="button" onClick={() => setShowCreate(false)}
-                className="px-4 py-2 text-sm text-gray-400 hover:text-white"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit" disabled={creating}
-                className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold text-sm"
-              >
-                {creating ? "Saving..." : "Publish Targeted Offer"}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Offers Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {offers.length === 0 ? (
-          <div className="col-span-full text-center py-12 text-gray-500">
-            📭 No active targeted offers created yet. Create your first VIP discount above!
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                    <div>
+                      <p style={{ fontSize: "0.65rem", fontWeight: 700, color: T.textMuted, textTransform: "uppercase", letterSpacing: "0.08em" }}>
+                        Conversion
+                      </p>
+                      <span style={{ fontSize: "1rem", fontWeight: 700, color: T.textPrimary }}>
+                        {campaign.conversion}
+                      </span>
+                      {campaign.bookings > 0 && (
+                        <span style={{ fontSize: "0.7rem", color: T.textMuted, marginLeft: "0.4rem" }}>
+                          {campaign.bookings} bookings
+                        </span>
+                      )}
+                    </div>
+                    <button style={{
+                      display: "flex", alignItems: "center", gap: "0.3rem",
+                      background: "none", border: "none", color: T.textMuted,
+                      fontSize: "0.7rem", fontWeight: 600, cursor: "pointer",
+                    }}>
+                      Manage <ArrowRight size={12} />
+                    </button>
+                  </div>
+                </motion.div>
+              );
+            })}
           </div>
-        ) : (
-          offers.map((offer) => (
-            <div
-              key={offer.offer_id}
-              className="glass p-6 rounded-2xl border border-purple-500/20 space-y-3 relative overflow-hidden"
-            >
-              <div className="flex justify-between items-start">
-                <span className="px-3 py-1 bg-purple-500/20 text-purple-300 border border-purple-500/30 text-xs font-extrabold rounded-full">
-                  {offer.discount_type === "PERCENTAGE" ? `${offer.discount_value}% OFF` : `₹${offer.discount_value} OFF`}
-                </span>
-                <span className="text-xs text-emerald-400 font-semibold flex items-center gap-1">
-                  <CheckCircle size={12} /> Active
-                </span>
-              </div>
+        </div>
 
-              <h3 className="text-lg font-bold text-white">{offer.title}</h3>
-              {offer.description && <p className="text-xs text-gray-400">{offer.description}</p>}
+        {/* Tier Performance */}
+        <motion.div
+          initial={{ opacity: 0, y: 15 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.2 }}
+          style={{
+            background: T.cardBg, borderRadius: "12px", border: `1px solid ${T.border}`,
+            padding: "1.5rem", boxShadow: "0 2px 8px rgba(0,0,0,0.02)", alignSelf: "start",
+          }}
+        >
+          <p style={{ fontSize: "0.65rem", fontWeight: 700, color: T.textMuted, textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: "0.25rem" }}>
+            Tier Performance
+          </p>
+          <p style={{ fontSize: "0.65rem", fontWeight: 700, color: T.textMuted, textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: "1rem" }}>
+            Total Revenue Lift
+          </p>
 
-              <div className="pt-3 border-t border-white/10 flex justify-between items-center text-xs text-gray-300">
-                <span className="flex items-center gap-1">
-                  {offer.target_type === "TIER" ? <Users size={14} className="text-amber-400" /> : <UserCheck size={14} className="text-cyan-400" />}
-                  Target: <strong className="text-white">{offer.target_type === "TIER" ? offer.target_vip_tier : offer.target_customer_phone}</strong>
-                </span>
-                <span className="text-gray-500">Private & Exclusive</span>
+          <div style={{ display: "flex", alignItems: "baseline", gap: "0.4rem", marginBottom: "1.25rem" }}>
+            <span style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: "1.8rem", fontWeight: 700, color: T.textPrimary }}>
+              +$12,500
+            </span>
+            <span style={{ fontSize: "0.75rem", color: T.success, fontWeight: 600 }}>+14% MoM</span>
+          </div>
+
+          <div style={{ height: "1px", background: T.border, marginBottom: "1rem" }} />
+
+          {tierPerf.map((t) => (
+            <div key={t.name} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0.5rem 0" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                <span style={{ width: "10px", height: "10px", borderRadius: "50%", background: t.color }} />
+                <span style={{ fontSize: "0.8rem", color: T.textSecondary, fontWeight: 500 }}>{t.name}</span>
               </div>
+              <span style={{ fontSize: "0.8rem", fontWeight: 700, color: T.textPrimary }}>{t.pct}%</span>
             </div>
-          ))
-        )}
+          ))}
+        </motion.div>
       </div>
+
+      {/* Create Offer Modal */}
+      <AnimatePresence>
+        {showCreateModal && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShowCreateModal(false)}
+              style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.3)", zIndex: 100 }}
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              style={{
+                position: "fixed", top: "50%", left: "50%",
+                transform: "translate(-50%, -50%)", zIndex: 110,
+                background: T.cardBg, borderRadius: "16px",
+                border: `1px solid ${T.border}`,
+                padding: "2rem", width: "90%", maxWidth: "480px",
+                boxShadow: "0 20px 60px rgba(0,0,0,0.12)",
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.5rem" }}>
+                <h2 style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: "1.3rem", fontWeight: 700, color: T.textPrimary }}>
+                  Create New Offer
+                </h2>
+                <button onClick={() => setShowCreateModal(false)} style={{ background: "none", border: "none", color: T.textMuted, cursor: "pointer" }}>
+                  <X size={20} />
+                </button>
+              </div>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+                {["Campaign Name", "Description", "Target Tier", "Duration (Days)"].map((label) => (
+                  <div key={label}>
+                    <label style={{ display: "block", fontSize: "0.7rem", fontWeight: 700, color: T.textMuted, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: "0.3rem" }}>
+                      {label}
+                    </label>
+                    <input
+                      placeholder={label}
+                      style={{
+                        width: "100%", padding: "0.6rem 0.75rem", borderRadius: "8px",
+                        border: `1px solid ${T.border}`, background: T.bg, color: T.textPrimary,
+                        fontSize: "0.85rem", outline: "none", boxSizing: "border-box",
+                      }}
+                    />
+                  </div>
+                ))}
+                <button style={{
+                  width: "100%", padding: "0.7rem", borderRadius: "8px",
+                  border: "none", background: T.gold, color: "#FFFFFF",
+                  fontSize: "0.8rem", fontWeight: 700, cursor: "pointer",
+                  display: "flex", alignItems: "center", justifyContent: "center", gap: "0.4rem",
+                  textTransform: "uppercase", letterSpacing: "0.06em",
+                }}>
+                  <Sparkles size={16} /> Launch Campaign
+                </button>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

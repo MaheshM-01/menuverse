@@ -17,6 +17,8 @@ import {
   Sparkles,
   ArrowRight,
   UtensilsCrossed,
+  Utensils,
+  CheckCircle,
   MessageSquare,
   Loader2,
   ChefHat,
@@ -25,20 +27,24 @@ import {
 import { useCartStore } from "../../store/cart-store";
 import { useSessionStore } from "../../store/session-store";
 import { useOrderStore } from "../../store/order-store";
-import { customerApi, orderApi, recommendationApi } from "../../lib/api";
+import { customerApi, orderApi, recommendationApi, tableLockApi } from "../../lib/api";
+import { isOnline } from "../../lib/connectivity";
+import { offlineDB } from "../../lib/offline-db";
+import { refreshPendingCount } from "../../lib/offline-sync";
 import VisualDiningTable from "../../components/VisualDiningTable";
 import type {
   OrderResponse,
   RecommendationsRes,
   RecommendationItem,
   OrderTrackResponse,
+  OrderItemResponse,
 } from "../../lib/types";
 
 export default function CartPage() {
   const navigate = useNavigate();
   const { items, running_total, updateQuantity, updateNotes, removeItem } =
     useCartStore();
-  const { customer_id, table_id, tenant_slug, tenant_name } = useSessionStore();
+  const { customer_id, table_id, tenant_slug, tenant_name, order_mode, setTableId, name } = useSessionStore();
   const { active_order_id, setActiveOrderId } = useSessionStore();
   const { setOrder } = useOrderStore();
 
@@ -48,6 +54,74 @@ export default function CartPage() {
   const [expandedNotes, setExpandedNotes] = useState<string | null>(null);
   const [orderPlacingAnimation, setOrderPlacingAnimation] = useState(false);
   const [activeOrderTrack, setActiveOrderTrack] = useState<OrderTrackResponse | null>(null);
+
+  // Table number input & validation for Just-in-Time Dine-In assignment
+  const [tableInput, setTableInput] = useState<string>(table_id ? String(table_id) : "");
+  const [validatingTable, setValidatingTable] = useState(false);
+  const [tableValidation, setTableValidation] = useState<{ valid: boolean; message: string; table_id?: number; is_companion?: boolean } | null>(null);
+  const [isEditingTable, setIsEditingTable] = useState(!table_id && order_mode !== "TAKEAWAY");
+
+  const getApiHost = () => {
+    return (
+      (typeof window !== "undefined" && (window as any).__API_HOST__) ||
+      (import.meta as any).env?.VITE_API_BASE_URL?.replace(/\/api\/v1\/?$/, "") ||
+      "http://localhost:8000"
+    );
+  };
+
+  const handleValidateTable = async (inputNum: string) => {
+    const tn = inputNum.trim();
+    if (!tn) {
+      setTableValidation({ valid: false, message: "Please enter your table number." });
+      return null;
+    }
+    setValidatingTable(true);
+    try {
+      const host = getApiHost();
+      const targetSlug = tenant_slug || window.location.pathname.split("/")[2] || "";
+      const res = await fetch(`${host}/api/v1/admin/tables/public/${targetSlug}/validate/${encodeURIComponent(tn)}`);
+      const data = await res.json();
+      if (!res.ok || !data.valid) {
+        const errorMsg =
+          (typeof data.detail === "object" ? data.detail?.message : data.detail) ||
+          data.message ||
+          `Table ${tn} not found. Please check your table standee.`;
+        setTableValidation({
+          valid: false,
+          message: errorMsg,
+        });
+        return null;
+      }
+      if (!data.can_join) {
+        setTableValidation({
+          valid: false,
+          message: data.message || `Table ${tn} is currently being cleaned. Please wait a moment.`,
+        });
+        return null;
+      }
+      setTableValidation({
+        valid: true,
+        message: data.is_companion ? `Table ${tn}: Joining active table party!` : `Table ${tn} verified & ready!`,
+        table_id: data.table_id,
+        is_companion: data.is_companion,
+      });
+      setTableId(data.table_id);
+      setIsEditingTable(false);
+      return data.table_id as number;
+    } catch {
+      const parsedId = parseInt(tn, 10);
+      if (!isNaN(parsedId) && parsedId > 0) {
+        setTableValidation({ valid: true, message: `Table ${tn} confirmed.`, table_id: parsedId });
+        setTableId(parsedId);
+        setIsEditingTable(false);
+        return parsedId;
+      }
+      setTableValidation({ valid: false, message: "Invalid table number. Please check your table standee." });
+      return null;
+    } finally {
+      setValidatingTable(false);
+    }
+  };
 
   // Fetch live active order track details — ONLY for active order created in current customer session!
   useEffect(() => {
@@ -98,11 +172,66 @@ export default function CartPage() {
     setLoading(true);
     setError("");
 
+    // Offline checkout mode
+    if (!isOnline()) {
+      const offlineKey = crypto.randomUUID();
+      const targetSlug = tenant_slug || window.location.pathname.split("/")[2] || "";
+      const orderItems = items.map((item) => ({
+        dish_id: item.dish_id,
+        quantity: item.quantity,
+        special_instructions: (item as any).notes || "",
+      }));
+
+      await offlineDB.saveOrder(
+        {
+          idempotency_key: offlineKey,
+          table_number: table_id || (tableInput ? parseInt(tableInput, 10) : 0),
+          customer_name: "Guest",
+          customer_phone: "0000000000",
+          items: orderItems,
+          payment_method: "CASH",
+        },
+        offlineKey
+      );
+      await refreshPendingCount();
+      useCartStore.getState().clearCart();
+      setLoading(false);
+      setOrderPlacingAnimation(true);
+      setTimeout(() => {
+        navigate(`/r/${targetSlug}/menu`, { replace: true });
+      }, 1200);
+      return;
+    }
+
     try {
       let activeCustomerId = customer_id;
-      let activeTableId = table_id || 1;
+      let activeTableId = table_id;
 
-      const targetSlug = tenant_slug || "grand-palace-hotel";
+      // Validate Dine-In table before placing order
+      if (order_mode !== "TAKEAWAY") {
+        if (!activeTableId || isEditingTable) {
+          const validatedId = await handleValidateTable(tableInput);
+          if (!validatedId) {
+            setError("Please enter a valid table number from your standee before placing your order.");
+            setLoading(false);
+            return;
+          }
+          activeTableId = validatedId;
+        }
+      } else {
+        activeTableId = 0;
+      }
+
+      // Acquire table lock for Dine-In
+      if (activeTableId && activeTableId > 0) {
+        try {
+          await tableLockApi.lockTable(activeTableId, activeCustomerId || `cust_${Date.now()}`, name || "Guest", 300);
+        } catch {
+          // Non-blocking for companion joining
+        }
+      }
+
+      const targetSlug = tenant_slug || window.location.pathname.split("/")[2] || "";
 
       // Auto-register guest if customer_id is missing or not a valid UUID
       if (!activeCustomerId || !isUUID(activeCustomerId)) {
@@ -122,7 +251,7 @@ export default function CartPage() {
         table_id: activeTableId,
         isRegistered: true,
         tenant_slug: targetSlug,
-        tenant_name: tenant_name || "Grand Palace Hotel",
+        tenant_name: tenant_name || (targetSlug ? targetSlug.replace(/-/g, " ").toUpperCase() : "Restaurant"),
       });
 
       const orderItems = items.map((item) => ({
@@ -198,125 +327,153 @@ export default function CartPage() {
   // If no unplaced cart items
   if (items.length === 0 && !orderPlacingAnimation) {
     if (activeOrderTrack && activeOrderTrack.items && activeOrderTrack.items.length > 0) {
+      const groupedMap = new Map<string, { dish_name: string; quantity: number; subtotal: number; notes?: string }>();
+      activeOrderTrack.items.forEach((item) => {
+        const existing = groupedMap.get(item.dish_name);
+        const qty = item.quantity || 1;
+        const sub = parseFloat(item.unit_price || "0") * qty;
+        if (existing) {
+          existing.quantity += qty;
+          existing.subtotal += sub;
+        } else {
+          groupedMap.set(item.dish_name, {
+            dish_name: item.dish_name,
+            quantity: qty,
+            subtotal: sub,
+            notes: item.special_notes || undefined,
+          });
+        }
+      });
+      const groupedList = Array.from(groupedMap.values());
+
       return (
-        <div className="p-4 pb-28 space-y-5">
-          {/* 🪑 LUXURY 3D VISUAL DINING TABLE */}
+        <div style={{ padding: "1.25rem", paddingBottom: "6rem", display: "flex", flexDirection: "column", gap: "1.25rem", fontFamily: "'Inter', sans-serif" }}>
+          {/* LUXURY 3D VISUAL DINING TABLE */}
           <VisualDiningTable
             items={activeOrderTrack.items}
             orderStatus={activeOrderTrack.status || "CONFIRMED"}
           />
 
           <button
-            onClick={() =>
-              navigate(tenant_slug ? `/r/${tenant_slug}/menu` : "/menu")
-            }
-            className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs shadow-lg shadow-purple-900/40 flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
+            onClick={() => navigate(tenant_slug ? `/r/${tenant_slug}/menu` : "/customer/menu")}
+            style={{
+              width: "100%",
+              padding: "0.85rem 1rem",
+              borderRadius: "12px",
+              border: "none",
+              background: "#B8962E",
+              color: "#FFFFFF",
+              fontWeight: 700,
+              fontSize: "0.85rem",
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "0.5rem",
+              boxShadow: "0 4px 16px rgba(184, 150, 46, 0.25)",
+            }}
           >
             <Plus size={16} />
             <span>+ Add More Dishes from Menu</span>
           </button>
 
-          {/* Placed Items Card */}
-          {(() => {
-            const groupedMap = new Map<string, { dish_name: string; quantity: number; subtotal: number; notes?: string }>();
-            activeOrderTrack.items.forEach((item) => {
-              const key = item.dish_name || `Dish #${item.dish_id}`;
-              const subtotalNum = typeof item.subtotal === "number" ? item.subtotal : (parseFloat(item.subtotal as any) || item.unit_price * item.quantity);
-              const existing = groupedMap.get(key);
-              if (existing) {
-                existing.quantity += item.quantity;
-                existing.subtotal += subtotalNum;
-              } else {
-                groupedMap.set(key, {
-                  dish_name: key,
-                  quantity: item.quantity,
-                  subtotal: subtotalNum,
-                  notes: item.special_notes,
-                });
-              }
-            });
-            const groupedList = Array.from(groupedMap.values());
+          {/* Active Table Bill Card */}
+          <div style={{ background: "#FFFFFF", borderRadius: "16px", border: "1px solid #E5E0D5", padding: "1.25rem", boxShadow: "0 4px 16px rgba(0,0,0,0.03)" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "1rem" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                <UtensilsCrossed size={18} color="#B8962E" />
+                <h3 style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: "1.1rem", fontWeight: 700, color: "#1A1A1A", margin: 0 }}>
+                  Already Placed Items {table_id ? `on Table #${table_id}` : "(My Order)"}
+                </h3>
+              </div>
+              <span style={{ fontSize: "0.7rem", fontWeight: 700, color: "#22C55E", background: "rgba(34, 197, 94, 0.1)", padding: "0.2rem 0.6rem", borderRadius: "12px" }}>
+                {activeOrderTrack.status}
+              </span>
+            </div>
 
-            return (
-              <div className="p-4 rounded-2xl bg-gray-900/60 border border-gray-800 space-y-3">
-                <div className="flex items-center justify-between border-b border-gray-800/80 pb-2">
-                  <h3 className="text-xs font-bold text-purple-400 uppercase tracking-wider flex items-center gap-1.5">
-                    <UtensilsCrossed size={14} />
-                    Already Placed Items on Table #{table_id || 1}
-                  </h3>
-                  <span className="text-xs font-bold text-emerald-400">
-                    Rs. {activeOrderTrack.total_amount}
+            <div style={{ borderBottom: "1px solid #EDE8DD", paddingBottom: "0.5rem", marginBottom: "0.85rem" }}>
+              {groupedList.map((item, idx) => (
+                <div key={idx} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0.4rem 0", fontSize: "0.85rem" }}>
+                  <div>
+                    <span style={{ fontWeight: 600, color: "#1A1A1A" }}>
+                      x{item.quantity} {item.dish_name}
+                    </span>
+                    {item.notes && (
+                      <p style={{ fontSize: "0.7rem", color: "#B8962E", fontStyle: "italic", margin: "2px 0 0" }}>
+                        Note: {item.notes}
+                      </p>
+                    )}
+                  </div>
+                  <span style={{ fontWeight: 700, color: "#1A1A1A" }}>
+                    ₹{item.subtotal}
                   </span>
                 </div>
-
-                <div className="divide-y divide-gray-800/50">
-                  {groupedList.map((item, idx) => (
-                    <div key={idx} className="py-2.5 flex items-center justify-between text-xs">
-                      <div>
-                        <span className="font-semibold text-gray-200">
-                          x{item.quantity} {item.dish_name}
-                        </span>
-                        {item.notes && (
-                          <p className="text-[10px] text-amber-400/80 italic mt-0.5">
-                            Note: {item.notes}
-                          </p>
-                        )}
-                      </div>
-                      <span className="font-medium text-gray-400">
-                        Rs. {item.subtotal}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* Total Summary Footer */}
-          <div className="p-4 rounded-2xl bg-purple-950/40 border border-purple-800/40 flex items-center justify-between">
-            <div>
-              <p className="text-[10px] uppercase font-bold tracking-wider text-purple-300">
-                Total Bill Amount
-              </p>
-              <p className="text-lg font-black text-emerald-400">
-                Rs. {activeOrderTrack.total_amount}
-              </p>
+              ))}
             </div>
-            <button
-              onClick={() =>
-                navigate(tenant_slug ? `/r/${tenant_slug}/orders` : "/orders")
-              }
-              className="px-4 py-2.5 rounded-xl bg-purple-600/30 hover:bg-purple-600/50 border border-purple-500/40 text-purple-200 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-all"
-            >
-              <span>View 3D Dining Table</span>
-              <ArrowRight size={14} />
-            </button>
+
+            {/* Total Summary Footer */}
+            <div style={{ padding: "1rem", borderRadius: "12px", background: "linear-gradient(135deg, #F9F6EE 0%, #F3EDDF 100%)", border: "1px solid #E5E0D5", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <div>
+                <p style={{ fontSize: "0.65rem", textTransform: "uppercase", fontWeight: 700, color: "#6B6B6B", margin: 0 }}>
+                  Total Table Bill
+                </p>
+                <p style={{ fontSize: "1.3rem", fontWeight: 800, color: "#B8962E", margin: "2px 0 0" }}>
+                  ₹{activeOrderTrack.total_amount}
+                </p>
+              </div>
+              <button
+                onClick={() => navigate(tenant_slug ? `/r/${tenant_slug}/orders` : "/customer/orders")}
+                style={{
+                  padding: "0.6rem 1rem",
+                  borderRadius: "8px",
+                  border: "none",
+                  background: "#B8962E",
+                  color: "#FFFFFF",
+                  fontWeight: 700,
+                  fontSize: "0.75rem",
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "0.35rem",
+                }}
+              >
+                <span>View Order Status</span>
+                <ArrowRight size={14} />
+              </button>
+            </div>
           </div>
         </div>
       );
     }
 
+    // Clean Empty Cart State in Light Theme
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] p-4 text-center">
-        <motion.div
-          initial={{ scale: 0.8, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          className="space-y-4"
-        >
-          <div className="w-20 h-20 rounded-3xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center mx-auto text-purple-400">
-            <ShoppingBag size={40} />
+      <div style={{ padding: "3rem 1.5rem", textAlign: "center", fontFamily: "'Inter', sans-serif" }}>
+        <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} style={{ maxWidth: "360px", margin: "0 auto" }}>
+          <div style={{ width: "72px", height: "72px", borderRadius: "50%", background: "#F3EDDF", color: "#B8962E", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 1.25rem", boxShadow: "0 4px 16px rgba(184, 150, 46, 0.15)" }}>
+            <ShoppingBag size={36} />
           </div>
-          <h2 className="text-xl font-bold text-white">Your cart is empty</h2>
-          <p className="text-xs text-gray-400 max-w-xs mx-auto">
-            Browse our menu and add some delicious dishes to get started!
+          <h2 style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: "1.4rem", fontWeight: 700, color: "#1A1A1A", margin: "0 0 0.5rem" }}>
+            Your Cart is Empty
+          </h2>
+          <p style={{ fontSize: "0.85rem", color: "#6B6B6B", margin: "0 0 1.5rem" }}>
+            Browse our gourmet menu and add your favorite dishes to get started!
           </p>
           <button
-            onClick={() =>
-              navigate(tenant_slug ? `/r/${tenant_slug}/menu` : "/menu")
-            }
-            className="px-6 py-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs cursor-pointer shadow-lg transition-all"
+            onClick={() => navigate(tenant_slug ? `/r/${tenant_slug}/menu` : "/customer/menu")}
+            style={{
+              padding: "0.8rem 1.75rem",
+              borderRadius: "12px",
+              border: "none",
+              background: "linear-gradient(135deg, #B8962E 0%, #967822 100%)",
+              color: "#FFFFFF",
+              fontWeight: 700,
+              fontSize: "0.85rem",
+              cursor: "pointer",
+              boxShadow: "0 6px 20px rgba(184, 150, 46, 0.3)",
+            }}
           >
-            Browse Menu
+            Browse Digital Menu
           </button>
         </motion.div>
       </div>
@@ -324,61 +481,74 @@ export default function CartPage() {
   }
 
   return (
-    <div className="p-4 pb-24 space-y-5 relative">
-      {/* 🚀 PLACE ORDER TRANSITION OVERLAY ANIMATION */}
+    <div style={{ padding: "1.25rem", paddingBottom: "7rem", display: "flex", flexDirection: "column", gap: "1.25rem", fontFamily: "'Inter', sans-serif" }}>
+      {/* 🚀 PLACE ORDER TRANSITION OVERLAY */}
       <AnimatePresence>
         {orderPlacingAnimation && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/90 backdrop-blur-2xl flex flex-col items-center justify-center p-6 text-center"
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 9999,
+              background: "rgba(10,10,10,0.75)",
+              backdropFilter: "blur(8px)",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "1.5rem",
+              textAlign: "center",
+            }}
           >
             <motion.div
               initial={{ scale: 0.5, rotate: -20 }}
               animate={{ scale: 1.1, rotate: 0 }}
               transition={{ type: "spring", stiffness: 200 }}
-              className="relative w-28 h-28 rounded-full bg-gradient-to-tr from-purple-600 via-indigo-600 to-amber-500 flex items-center justify-center text-white shadow-2xl mb-6"
+              style={{
+                width: "90px",
+                height: "90px",
+                borderRadius: "50%",
+                background: "linear-gradient(135deg, #B8962E, #967822)",
+                color: "#FFFFFF",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                boxShadow: "0 10px 30px rgba(184, 150, 46, 0.4)",
+                marginBottom: "1.5rem",
+              }}
             >
-              <ChefHat size={56} className="animate-bounce text-amber-300" />
-              <div className="absolute inset-0 rounded-full border-4 border-purple-400/40 animate-ping" />
+              <ChefHat size={48} color="#FFFFFF" />
             </motion.div>
 
-            <motion.div
-              initial={{ y: 20, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              transition={{ delay: 0.2 }}
-              className="space-y-2"
-            >
-              <div className="flex items-center justify-center gap-2 text-emerald-400 font-extrabold text-lg">
-                <CheckCircle2 size={24} />
-                Order Confirmed!
+            <motion.div initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.2 }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "0.4rem", color: "#22C55E", fontWeight: 800, fontSize: "1.1rem" }}>
+                <CheckCircle2 size={22} /> Order Sent to Kitchen!
               </div>
-              <h3 className="text-xl font-black text-white">Sending to Kitchen...</h3>
-              <p className="text-xs text-purple-300 max-w-xs">
-                Redirecting to Live Order Preparation Status Stepper
+              <h3 style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: "1.5rem", fontWeight: 700, color: "#FFFFFF", margin: "0.35rem 0" }}>
+                Preparing Your Meal
+              </h3>
+              <p style={{ fontSize: "0.85rem", color: "#E5E0D5" }}>
+                Redirecting to Live Order Status Stepper...
               </p>
             </motion.div>
-
-            {/* Floating food icons animation */}
-            <div className="mt-8 flex gap-3 text-2xl animate-pulse">
-              <span>🍗</span>
-              <span>🍛</span>
-              <span>🍹</span>
-              <span>🍨</span>
-            </div>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* 🪑 LUXURY 3D VISUAL DINING TABLE FOR UNPLACED CART + ACTIVE DISHES */}
+      {/* LUXURY 3D VISUAL DINING TABLE */}
       {(() => {
-        const cart3DItems = [
-          ...items.map((i) => ({
+        const cart3DItems: OrderItemResponse[] = [
+          ...items.map((i, idx) => ({
+            id: `cart_${i.dish_id}_${idx}`,
             dish_id: i.dish_id,
             dish_name: i.name,
             quantity: i.quantity,
-            unit_price: i.price,
+            unit_price: String(i.price),
+            subtotal: String(i.price * i.quantity),
+            special_notes: i.special_notes || null,
           })),
           ...(activeOrderTrack?.items || []),
         ];
@@ -391,55 +561,223 @@ export default function CartPage() {
         );
       })()}
 
-      <div className="flex items-center justify-between">
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div>
-          <h1 className="text-lg font-bold text-white">Your Cart</h1>
-          <p className="text-xs text-gray-400">
-            Table {table_id || 1} • {items.length} items to order
+          <h1 style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: "1.4rem", fontWeight: 700, color: "#1A1A1A", margin: 0 }}>
+            Your Dining Cart
+          </h1>
+          <p style={{ fontSize: "0.75rem", color: "#6B6B6B", margin: "2px 0 0" }}>
+            {table_id ? `Table #${table_id} • ` : ""}{items.length} items to order
           </p>
         </div>
-        {active_order_id && (
-          <span className="px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-medium">
-            Adding to Active Bill
-          </span>
-        )}
       </div>
 
       {error && (
-        <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-medium">
+        <div style={{ padding: "0.75rem", borderRadius: "10px", background: "rgba(220, 38, 38, 0.08)", border: "1px solid #DC2626", color: "#DC2626", fontSize: "0.8rem", fontWeight: 600 }}>
           {error}
         </div>
       )}
 
+      {/* DINE-IN TABLE ASSIGNMENT CARD */}
+      {order_mode === "TAKEAWAY" ? (
+        <div
+          style={{
+            padding: "0.85rem 1.15rem",
+            borderRadius: "14px",
+            background: "rgba(184, 150, 46, 0.08)",
+            border: "1px solid rgba(184, 150, 46, 0.25)",
+            display: "flex",
+            alignItems: "center",
+            gap: "0.6rem",
+            color: "#846519",
+            fontSize: "0.85rem",
+            fontWeight: 600,
+          }}
+        >
+          <ShoppingBag size={18} color="#B8962E" />
+          <span>🛍️ Takeaway Counter Pickup — No table required!</span>
+        </div>
+      ) : (
+        <div
+          style={{
+            background: "#FFFFFF",
+            borderRadius: "16px",
+            border: isEditingTable || !table_id ? "1.5px solid #B8962E" : "1px solid #E5E0D5",
+            padding: "1.15rem 1.25rem",
+            boxShadow: isEditingTable || !table_id ? "0 6px 20px rgba(184, 150, 46, 0.12)" : "0 2px 10px rgba(0,0,0,0.02)",
+            transition: "all 0.2s ease-in-out",
+          }}
+        >
+          {table_id && !isEditingTable ? (
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+                <div
+                  style={{
+                    width: "42px",
+                    height: "42px",
+                    borderRadius: "12px",
+                    background: "rgba(184, 150, 46, 0.12)",
+                    color: "#B8962E",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Utensils size={20} />
+                </div>
+                <div>
+                  <p style={{ margin: 0, fontSize: "0.7rem", color: "#6B6B6B", fontWeight: 700, textTransform: "uppercase" }}>
+                    Dine-In Table
+                  </p>
+                  <p style={{ margin: "2px 0 0", fontSize: "1.05rem", fontWeight: 800, color: "#1A1A1A", display: "flex", alignItems: "center", gap: "0.4rem" }}>
+                    Table #{table_id}
+                    <span style={{ fontSize: "0.75rem", color: "#16A34A", fontWeight: 700, display: "inline-flex", alignItems: "center", gap: "2px" }}>
+                      <CheckCircle size={13} /> Confirmed
+                    </span>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsEditingTable(true);
+                  setTableInput(String(table_id));
+                }}
+                style={{
+                  padding: "0.45rem 0.85rem",
+                  borderRadius: "8px",
+                  border: "1px solid #E5E0D5",
+                  background: "#FDFBF7",
+                  fontSize: "0.75rem",
+                  fontWeight: 600,
+                  color: "#B8962E",
+                  cursor: "pointer",
+                }}
+              >
+                Change Table
+              </button>
+            </div>
+          ) : (
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.35rem" }}>
+                <Utensils size={18} color="#B8962E" />
+                <span style={{ fontSize: "0.9rem", fontWeight: 800, color: "#1A1A1A" }}>
+                  Which Table Are You Seated At? *
+                </span>
+              </div>
+              <p style={{ fontSize: "0.75rem", color: "#6B6B6B", margin: "0 0 0.85rem", lineHeight: 1.4 }}>
+                Enter the table number printed on your table standee or tent card before placing your order.
+              </p>
+              <div style={{ display: "flex", gap: "0.5rem" }}>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  placeholder="e.g. 4"
+                  value={tableInput}
+                  onChange={(e) => {
+                    setTableInput(e.target.value);
+                    setTableValidation(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleValidateTable(tableInput);
+                    }
+                  }}
+                  style={{
+                    flex: 1,
+                    padding: "0.65rem 0.85rem",
+                    borderRadius: "10px",
+                    border: "1px solid #E5E0D5",
+                    fontSize: "0.95rem",
+                    fontWeight: 700,
+                    outline: "none",
+                    background: "#FDFBF7",
+                  }}
+                  autoFocus={!table_id}
+                />
+                <button
+                  type="button"
+                  onClick={() => handleValidateTable(tableInput)}
+                  disabled={validatingTable || !tableInput.trim()}
+                  style={{
+                    padding: "0.65rem 1.15rem",
+                    borderRadius: "10px",
+                    background: "linear-gradient(135deg, #B8962E 0%, #967822 100%)",
+                    color: "#FFFFFF",
+                    fontWeight: 700,
+                    fontSize: "0.8rem",
+                    border: "none",
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "0.35rem",
+                  }}
+                >
+                  {validatingTable ? <Loader2 size={14} className="animate-spin" /> : "Confirm"}
+                </button>
+              </div>
+              {tableValidation && (
+                <div
+                  style={{
+                    marginTop: "0.6rem",
+                    fontSize: "0.75rem",
+                    fontWeight: 600,
+                    color: tableValidation.valid ? "#16A34A" : "#DC2626",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "0.3rem",
+                  }}
+                >
+                  {tableValidation.valid ? <CheckCircle size={14} /> : null}
+                  <span>{tableValidation.message}</span>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Unplaced Items in Cart */}
-      <div className="space-y-3">
+      <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
         {items.map((item) => (
           <div
             key={item.dish_id}
-            className="p-3.5 rounded-2xl glass border border-white/10 flex flex-col gap-2"
+            style={{
+              padding: "1rem 1.15rem",
+              borderRadius: "14px",
+              background: "#FFFFFF",
+              border: "1px solid #E5E0D5",
+              boxShadow: "0 2px 8px rgba(0,0,0,0.03)",
+              display: "flex",
+              flexDirection: "column",
+              gap: "0.6rem",
+            }}
           >
-            <div className="flex items-center justify-between">
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <div>
-                <h3 className="text-sm font-bold text-white">{item.name}</h3>
-                <p className="text-xs font-semibold text-emerald-400">
-                  Rs. {item.price}
+                <h3 style={{ fontSize: "0.95rem", fontWeight: 700, color: "#1A1A1A", margin: "0 0 2px" }}>
+                  {item.name}
+                </h3>
+                <p style={{ fontSize: "0.85rem", fontWeight: 800, color: "#B8962E", margin: 0 }}>
+                  ₹{item.price}
                 </p>
               </div>
 
               {/* Quantity Controls */}
-              <div className="flex items-center gap-2">
+              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
                 <button
                   onClick={() => updateQuantity(item.dish_id, item.quantity - 1)}
-                  className="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/10 text-white flex items-center justify-center transition-all cursor-pointer"
+                  style={{ width: "28px", height: "28px", borderRadius: "8px", border: "1px solid #E5E0D5", background: "#FDFBF7", color: "#1A1A1A", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
                 >
                   <Minus size={14} />
                 </button>
-                <span className="text-sm font-bold text-white w-4 text-center">
+                <span style={{ fontSize: "0.9rem", fontWeight: 700, color: "#1A1A1A", minWidth: "16px", textAlign: "center" }}>
                   {item.quantity}
                 </span>
                 <button
                   onClick={() => updateQuantity(item.dish_id, item.quantity + 1)}
-                  className="w-7 h-7 rounded-lg bg-purple-600 hover:bg-purple-500 text-white flex items-center justify-center transition-all cursor-pointer"
+                  style={{ width: "28px", height: "28px", borderRadius: "8px", border: "none", background: "#B8962E", color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
                 >
                   <Plus size={14} />
                 </button>
@@ -448,116 +786,82 @@ export default function CartPage() {
 
             {/* Notes Trigger */}
             {expandedNotes === item.dish_id ? (
-              <div className="pt-2 border-t border-white/5">
+              <div style={{ paddingTop: "0.5rem", borderTop: "1px solid #EDE8DD" }}>
                 <input
                   type="text"
                   value={item.notes || ""}
                   onChange={(e) => updateNotes(item.dish_id, e.target.value)}
                   placeholder="E.g. Extra spicy, less oil..."
-                  className="w-full px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-xs text-white placeholder:text-gray-500 focus:outline-none focus:border-purple-500/50"
+                  style={{ width: "100%", padding: "0.5rem 0.75rem", borderRadius: "8px", border: "1px solid #E5E0D5", background: "#FDFBF7", fontSize: "0.75rem", outline: "none" }}
                   autoFocus
                 />
               </div>
             ) : (
               <button
                 onClick={() => setExpandedNotes(item.dish_id)}
-                className="text-[10px] text-gray-400 hover:text-purple-300 flex items-center gap-1 self-start cursor-pointer transition-colors"
+                style={{ border: "none", background: "transparent", color: "#6B6B6B", fontSize: "0.7rem", fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", gap: "0.3rem", alignSelf: "flex-start" }}
               >
-                <MessageSquare size={10} />
-                {item.notes ? `Note: ${item.notes}` : "+ Add Note"}
+                <MessageSquare size={12} color="#B8962E" />
+                {item.notes ? `Note: ${item.notes}` : "+ Add Cooking Instructions"}
               </button>
             )}
           </div>
         ))}
       </div>
 
-      {/* Already Placed Orders Summary (if any) */}
-      {activeOrderTrack && activeOrderTrack.items && activeOrderTrack.items.length > 0 && (
-        <div className="p-3.5 rounded-2xl glass border border-purple-500/20 bg-purple-950/20 space-y-2">
-          <div className="flex items-center justify-between">
-            <h4 className="text-xs font-bold text-purple-300">
-              Already Placed Items on Table #{activeOrderTrack.table_number}
-            </h4>
-            <span className="text-[10px] text-emerald-400 font-bold">
-              Rs. {parseFloat(activeOrderTrack.total_amount).toFixed(0)}
-            </span>
-          </div>
-          <div className="space-y-1">
-            {activeOrderTrack.items.map((pItem, pIdx) => (
-              <div
-                key={pItem.id || pIdx}
-                className="text-[11px] text-gray-300 flex items-center justify-between"
-              >
-                <span>
-                  x{pItem.quantity} {pItem.dish_name}
-                </span>
-                <span className="text-[10px] text-purple-400 font-medium">
-                  {pItem.item_status || "COOKING"}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Apriori AI Recommendations */}
-      {recommendations.length > 0 && (
-        <div className="space-y-2 pt-2">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-amber-400">
-            <Sparkles size={14} />
-            <span>Frequently Paired Together</span>
-          </div>
-
-          <div className="grid grid-cols-1 gap-2">
-            {recommendations.map((rec) => (
-              <div
-                key={rec.id}
-                className="p-3 rounded-xl glass border border-amber-500/20 flex items-center justify-between"
-              >
-                <div>
-                  <h4 className="text-xs font-bold text-white">{rec.name}</h4>
-                  <p className="text-[10px] text-emerald-400 font-semibold">
-                    Rs. {rec.price}
-                  </p>
-                </div>
-                <button
-                  onClick={() => handleAddRecommended(rec)}
-                  className="px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-500/30 text-amber-300 text-xs font-bold hover:bg-amber-500/30 transition-all cursor-pointer flex items-center gap-1"
-                >
-                  <Plus size={12} />
-                  Add
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
       {/* Sticky Bottom Total & Place Order Action */}
-      <div className="fixed bottom-16 left-0 right-0 p-4 glass border-t border-white/10 z-30 flex items-center justify-between max-w-md mx-auto">
-        <div>
-          <p className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold">
-            Total Amount
-          </p>
-          <p className="text-lg font-black text-emerald-400">
-            Rs. {running_total.toFixed(0)}
-          </p>
-        </div>
+      <div
+        style={{
+          position: "fixed",
+          bottom: "3.8rem",
+          left: 0,
+          right: 0,
+          zIndex: 35,
+          background: "rgba(253, 251, 247, 0.95)",
+          backdropFilter: "blur(12px)",
+          borderTop: "1px solid #E5E0D5",
+          padding: "0.85rem 1.25rem",
+          boxShadow: "0 -4px 16px rgba(0,0,0,0.05)",
+        }}
+      >
+        <div style={{ maxWidth: "540px", margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div>
+            <p style={{ fontSize: "0.65rem", color: "#6B6B6B", textTransform: "uppercase", fontWeight: 700, margin: 0 }}>
+              Total Amount
+            </p>
+            <p style={{ fontSize: "1.35rem", fontWeight: 800, color: "#B8962E", margin: "2px 0 0" }}>
+              ₹{running_total.toFixed(0)}
+            </p>
+          </div>
 
-        <button
-          onClick={handlePlaceOrder}
-          disabled={loading}
-          className="px-6 py-3 rounded-xl bg-gradient-to-r from-purple-600 via-purple-500 to-indigo-600 hover:scale-105 active:scale-95 text-white font-extrabold text-xs cursor-pointer shadow-lg shadow-purple-500/30 flex items-center gap-2 transition-all disabled:opacity-50"
-        >
-          {loading ? (
-            <Loader2 size={16} className="animate-spin" />
-          ) : (
-            <>
-              <span>Place Order ({items.length} Items)</span>
-              <ArrowRight size={14} />
-            </>
-          )}
-        </button>
+          <button
+            onClick={handlePlaceOrder}
+            disabled={loading}
+            style={{
+              padding: "0.85rem 1.5rem",
+              borderRadius: "12px",
+              border: "none",
+              background: "linear-gradient(135deg, #B8962E 0%, #967822 100%)",
+              color: "#FFFFFF",
+              fontSize: "0.85rem",
+              fontWeight: 700,
+              cursor: "pointer",
+              boxShadow: "0 6px 20px rgba(184, 150, 46, 0.3)",
+              display: "flex",
+              alignItems: "center",
+              gap: "0.5rem",
+            }}
+          >
+            {loading ? (
+              <Loader2 size={18} className="animate-spin" />
+            ) : (
+              <>
+                <span>Place Order ({items.length} Items)</span>
+                <ArrowRight size={16} />
+              </>
+            )}
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -1,104 +1,145 @@
 """
-WebSocket Manager — manages 3 channels via Redis Pub/Sub.
-
-Channels:
-  - ws:table:{table_id} — per-table customer tracking
-  - ws:kitchen — chef kanban feed (all tables)
-  - ws:admin/crowd — manager floor plan + crowd control
+WebSocket Hub for KOT & Kitchen Display System.
+Manages per-station rooms, expo pass monitor, waiter notifications,
+and two-tier delta reconnect synchronization.
 """
 
 import asyncio
 import json
 import logging
+import time
 from collections import defaultdict
+from typing import Any
 
-import redis.asyncio as aioredis
 from fastapi import WebSocket, WebSocketDisconnect
+from app.core.redis_client import get_redis_client, get_kot_stream_key
 
 logger = logging.getLogger(__name__)
 
 
-class WebSocketManager:
+class KOTWebSocketManager:
     """
-    Manages WebSocket connections and bridges them to Redis Pub/Sub.
-    Each connected client subscribes to a Redis channel and receives
-    messages in real-time.
+    Manages WebSocket rooms and distributes Redis Stream/PubSub events to:
+    - ws:kds:station:{station_id} -> KDS tablets at specific station
+    - ws:kds:expo:{outlet_id}      -> Expo monitor
+    - ws:kds:manager:{outlet_id}   -> Manager dashboard
+    - ws:waiter:{outlet_id}        -> Waiter POS devices
+    - ws:table:{table_id}          -> Customer QR table tracking
     """
 
     def __init__(self):
-        # channel_name -> set of WebSocket connections
-        self.connections: dict[str, set[WebSocket]] = defaultdict(set)
+        # room_name -> set[WebSocket]
+        self.rooms: dict[str, set[WebSocket]] = defaultdict(set)
         self._pubsub_tasks: dict[str, asyncio.Task] = {}
 
-    async def connect(self, ws: WebSocket, channel: str, redis_url: str) -> None:
-        """Accept WebSocket and subscribe to Redis channel."""
+    async def connect(self, ws: WebSocket, room_name: str):
         await ws.accept()
-        self.connections[channel].add(ws)
-        logger.info("WS connected: %s (total: %d)", channel, len(self.connections[channel]))
+        self.rooms[room_name].add(ws)
+        logger.info("Client connected to room %s (total: %d)", room_name, len(self.rooms[room_name]))
 
-        # Start Redis subscriber for this channel if not already running
-        if channel not in self._pubsub_tasks:
-            self._pubsub_tasks[channel] = asyncio.create_task(
-                self._redis_subscriber(channel, redis_url)
-            )
+        if room_name not in self._pubsub_tasks or self._pubsub_tasks[room_name].done():
+            self._pubsub_tasks[room_name] = asyncio.create_task(self._listen_redis(room_name))
 
-    def disconnect(self, ws: WebSocket, channel: str) -> None:
-        """Remove a disconnected WebSocket."""
-        self.connections[channel].discard(ws)
-        logger.info("WS disconnected: %s (remaining: %d)", channel, len(self.connections[channel]))
+    def disconnect(self, ws: WebSocket, room_name: str):
+        self.rooms[room_name].discard(ws)
+        logger.info("Client disconnected from room %s (remaining: %d)", room_name, len(self.rooms[room_name]))
 
-        # Clean up empty channels
-        if not self.connections[channel] and channel in self._pubsub_tasks:
-            self._pubsub_tasks[channel].cancel()
-            del self._pubsub_tasks[channel]
-
-    async def broadcast(self, channel: str, message: str) -> None:
-        """Send a message to all connected WebSockets on a channel."""
-        dead = set()
-        for ws in self.connections.get(channel, set()):
+    async def broadcast_room(self, room_name: str, message: dict[str, Any]):
+        """Broadcast JSON message directly to all active WebSockets in a room."""
+        dead_sockets = set()
+        for ws in self.rooms.get(room_name, set()):
             try:
-                await ws.send_text(message)
+                await ws.send_json(message)
             except Exception:
-                dead.add(ws)
+                dead_sockets.add(ws)
+        for ws in dead_sockets:
+            self.disconnect(ws, room_name)
 
-        # Clean up dead connections
-        for ws in dead:
-            self.connections[channel].discard(ws)
-
-    async def _redis_subscriber(self, channel: str, redis_url: str) -> None:
-        """Background task: subscribe to Redis channel and forward to WebSockets."""
-        from app.core.redis_client import get_redis_client
-        pubsub = None
+    async def publish_event(self, tenant_id: str, room_name: str, event_type: str, data: dict[str, Any]):
+        """Publish an event to both the room and the Redis Stream."""
+        payload = {
+            "event_type": event_type,
+            "room": room_name,
+            "timestamp": time.time(),
+            "data": data,
+        }
+        redis = await get_redis_client()
+        # 1. Publish to Redis channel for cross-worker broadcast
         try:
-            r = await get_redis_client()
-            pubsub = r.pubsub()
-            await pubsub.subscribe(channel)
-            logger.info("Redis subscriber started for channel: %s", channel)
-
-            async for message in pubsub.listen():
-                if message["type"] == "message":
-                    await self.broadcast(channel, message["data"])
-
-        except asyncio.CancelledError:
-            logger.info("Redis subscriber cancelled for channel: %s", channel)
+            await redis.publish(room_name, payload)
         except Exception as e:
-            logger.error("Redis subscriber error for %s: %s", channel, e)
+            logger.warning("Redis publish failed: %s", e)
+
+        # 2. Append to Redis Stream for event bus & delta sync
+        try:
+            stream_key = get_kot_stream_key(tenant_id)
+            await redis.xadd(stream_key, {"event_type": event_type, "data": json.dumps(data)}, maxlen=5000)
+        except Exception as e:
+            logger.warning("Redis Stream xadd failed: %s", e)
+
+        # 3. Direct local broadcast
+        await self.broadcast_room(room_name, payload)
+
+    async def handle_reconnect(
+        self,
+        ws: WebSocket,
+        tenant_id: str,
+        last_event_id: str | None,
+        disconnect_timestamp: float | None,
+    ):
+        """
+        Two-Tier Reconnect Synchronization:
+        - Tier 1: If gap < 100 events & disconnect < 5 minutes -> Stream delta replay
+        - Tier 2: Otherwise -> Full state snapshot trigger
+        """
+        now = time.time()
+        redis = await get_redis_client()
+        stream_key = get_kot_stream_key(tenant_id)
+
+        try:
+            stream_len = await redis.xlen(stream_key)
+            is_recent = disconnect_timestamp and (now - disconnect_timestamp < 300)
+
+            if is_recent and stream_len < 100 and last_event_id:
+                # Tier 1: Replay delta events
+                events = await redis.xrange(stream_key, min=last_event_id)
+                await ws.send_json({
+                    "type": "DELTA_SYNC",
+                    "events_count": len(events),
+                    "events": [{"id": e[0], "data": e[1]} for e in events],
+                })
+            else:
+                # Tier 2: Instruct client to request full snapshot
+                await ws.send_json({
+                    "type": "FULL_SNAPSHOT_REQUIRED",
+                    "message": "Gap exceeded delta buffer. Requesting full station reload.",
+                })
+        except Exception as e:
+            logger.error("Delta reconnect failed: %s", e)
+            await ws.send_json({"type": "FULL_SNAPSHOT_REQUIRED"})
+
+    async def _listen_redis(self, room_name: str):
+        """Bridge Redis PubSub messages to room WebSockets."""
+        redis = await get_redis_client()
+        pubsub = redis.pubsub()
+        await pubsub.subscribe(room_name)
+        try:
+            async for raw in pubsub.listen():
+                if raw["type"] == "message":
+                    data = raw["data"]
+                    if isinstance(data, str):
+                        try:
+                            data = json.loads(data)
+                        except Exception:
+                            pass
+                    await self.broadcast_room(room_name, data)
+        except asyncio.CancelledError:
+            pass
+        except Exception as e:
+            logger.error("Error in Redis PubSub bridge for %s: %s", room_name, e)
         finally:
-            if pubsub:
-                try:
-                    await pubsub.unsubscribe(channel)
-                    if hasattr(pubsub, "close"):
-                        await pubsub.close()
-                except Exception:
-                    pass
-
-    async def shutdown(self) -> None:
-        """Cancel all background subscriber tasks."""
-        for task in self._pubsub_tasks.values():
-            task.cancel()
-        self._pubsub_tasks.clear()
-        self.connections.clear()
+            await pubsub.unsubscribe(room_name)
+            await pubsub.close()
 
 
-# Singleton instance
-ws_manager = WebSocketManager()
+ws_manager = KOTWebSocketManager()

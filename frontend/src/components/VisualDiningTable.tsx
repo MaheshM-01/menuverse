@@ -174,7 +174,7 @@ export default function VisualDiningTable({ items, orderStatus }: VisualDiningTa
                 )}
 
                 {/* Compact Circular Food Plate Sitting Strictly Inside Gold Ring */}
-                <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border-[1.5px] border-amber-300/90 ring-1 ring-black/80 bg-slate-900 shadow-xl transition-transform duration-300 group-hover:scale-125 p-0.5">
+                <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border-[1.5px] border-amber-300/90 ring-1 ring-black/80 bg-black shadow-xl transition-transform duration-300 group-hover:scale-125 p-0.5">
                   <img
                     src={dishImg}
                     alt={item.dish_name || "Dish"}

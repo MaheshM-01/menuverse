@@ -3,11 +3,11 @@
  * Used by MenuPage for intelligent dish search with typo tolerance.
  */
 
-import Fuse from "fuse.js";
+import Fuse, { type IFuseOptions } from "fuse.js";
 import type { DishResponse } from "./types";
 
 // Fuse.js configuration for food menu searching
-const FUSE_OPTIONS: Fuse.IFuseOptions<DishResponse> = {
+const FUSE_OPTIONS: IFuseOptions<DishResponse> = {
   keys: [
     { name: "name", weight: 0.6 },
     { name: "description", weight: 0.25 },

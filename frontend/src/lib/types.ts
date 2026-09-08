@@ -44,6 +44,10 @@ export interface DishResponse {
   image_url?: string | null;
   nutrition?: NutritionInfo | null;
   dietary_tags?: string[];
+  calories?: number | string;
+  protein?: number | string;
+  carbs?: number | string;
+  assets?: Array<{ asset_type: string; file_path: string }>;
 }
 
 export interface CategoryWithDishes {
@@ -100,8 +104,11 @@ export interface OrderItemResponse {
   special_notes: string | null;
 }
 
+export type OrderItemTrack = OrderItemResponse;
+
 export interface OrderResponse {
   id: string;
+  order_id?: string;
   customer_id: string;
   table_id: number;
   status: OrderStatusType;
@@ -113,6 +120,7 @@ export interface OrderResponse {
 
 export interface OrderTrackResponse {
   id: string;
+  order_id?: string;
   status: OrderStatusType;
   table_id: number;
   ai_predicted_eta_min: number | null;

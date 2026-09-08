@@ -188,12 +188,13 @@ function ARFoodModel({
               <bufferGeometry>
                 <bufferAttribute
                   attach="attributes-position"
-                  count={2}
-                  array={new Float32Array([
-                    ...label.anchorPosition,
-                    ...label.position,
-                  ])}
-                  itemSize={3}
+                  args={[
+                    new Float32Array([
+                      ...label.anchorPosition,
+                      ...label.position,
+                    ]),
+                    3,
+                  ]}
                 />
               </bufferGeometry>
               <lineBasicMaterial color={label.color} transparent opacity={0.6} />

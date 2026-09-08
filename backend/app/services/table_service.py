@@ -1,26 +1,126 @@
 """
-Table Service — status lifecycle state machine and floor plan queries.
+Table Service — status lifecycle state machine, aggregate state evaluation,
+and floor plan queries with real-time sync.
 """
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import uuid
 
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.db.models import Customer, Table
+from app.db.models import Customer, Order, Table
 
 
 # Valid state transitions
 TRANSITIONS: dict[str, list[str]] = {
-    "EMPTY": ["OCCUPIED_BROWSING"],
+    "EMPTY": ["LOCKED", "OCCUPIED_BROWSING"],
+    "LOCKED": ["EMPTY", "OCCUPIED_BROWSING"],
     "OCCUPIED_BROWSING": ["FOOD_COOKING", "EMPTY"],
     "FOOD_COOKING": ["FOOD_SERVED", "FOOD_COOKING", "EMPTY"],
-    "FOOD_SERVED": ["AWAITING_PAYMENT", "FOOD_COOKING", "OCCUPIED_BROWSING", "EMPTY"],
+    "FOOD_SERVED": ["AWAITING_PAYMENT", "CASH_VERIFICATION", "FOOD_COOKING", "OCCUPIED_BROWSING", "EMPTY"],
     "AWAITING_PAYMENT": ["CASH_VERIFICATION", "PAID", "EMPTY"],
-    "CASH_VERIFICATION": ["PAID", "EMPTY"],
-    "PAID": ["EMPTY"],
+    "CASH_VERIFICATION": ["PAID", "AWAITING_PAYMENT", "EMPTY"],
+    "PAID": ["CLEANING", "EMPTY"],
+    "CLEANING": ["EMPTY"],
 }
+
+
+def compute_aggregate_table_status(sessions: list, orders: list) -> str:
+    """
+    Computes derived table status based on aggregate state of active sessions and orders.
+    Constraint-safe: produces states within ck_tables_status.
+    """
+    active_sessions = [
+        s for s in sessions
+        if getattr(s, "status", "ACTIVE") in ("ACTIVE", "BILL_REQUESTED")
+    ]
+    if not active_sessions:
+        paid_sessions = [s for s in sessions if getattr(s, "status", None) == "PAID"]
+        if paid_sessions:
+            return "CLEANING"
+        return "EMPTY"
+
+    # Check for cooking/ready orders
+    cooking_orders = [
+        o for o in orders
+        if getattr(o, "status", "") in ("CONFIRMED", "COOKING", "READY")
+    ]
+    if cooking_orders:
+        return "FOOD_COOKING"
+
+    # Check if any session requested bill
+    bill_requested = [
+        s for s in active_sessions
+        if getattr(s, "status", "") == "BILL_REQUESTED"
+    ]
+    if bill_requested:
+        return "AWAITING_PAYMENT"
+
+    # Check if orders have been served
+    served_orders = [
+        o for o in orders
+        if getattr(o, "status", "") == "SERVED"
+    ]
+    if served_orders:
+        return "FOOD_SERVED"
+
+    # Default for active browsing sessions with no active orders
+    return "OCCUPIED_BROWSING"
+
+
+async def recompute_and_update_table_status(db: AsyncSession, table_id: int) -> str:
+    """
+    Recomputes table status from DB state and applies transition atomically.
+    """
+    tbl_res = await db.execute(
+        select(Table).where(Table.id == table_id).with_for_update()
+    )
+    table = tbl_res.scalar_one_or_none()
+    if not table:
+        return "EMPTY"
+
+    # Fetch active sessions
+    cust_res = await db.execute(
+        select(Customer).where(
+            Customer.table_id == table_id,
+            Customer.is_active == True,
+        )
+    )
+    sessions = cust_res.scalars().all()
+
+    # Fetch active orders scoped to currently active sessions
+    active_cust_ids = [
+        s.id for s in sessions
+        if getattr(s, "status", None) in ("ACTIVE", "BILL_REQUESTED")
+    ]
+    if active_cust_ids:
+        ord_res = await db.execute(
+            select(Order).where(
+                Order.table_id == table_id,
+                Order.customer_id.in_(active_cust_ids),
+                Order.status.in_(["CONFIRMED", "COOKING", "READY", "SERVED"]),
+            )
+        )
+        orders = ord_res.scalars().all()
+    else:
+        orders = []
+
+    computed_status = compute_aggregate_table_status(sessions, orders)
+    table.status = computed_status
+    if computed_status == "EMPTY":
+        table.is_occupied = False
+        table.current_customer_id = None
+        table.cleaning_until = None
+    elif computed_status == "CLEANING":
+        table.is_occupied = True
+        table.cleaning_until = datetime.now(timezone.utc) + timedelta(minutes=5)
+    else:
+        table.is_occupied = True
+
+    await db.flush()
+    return computed_status
 
 
 async def transition_table(
@@ -52,13 +152,14 @@ async def transition_table(
         table.is_occupied = False
         table.current_customer_id = None
         table.occupied_since = None
+        table.cleaning_until = None
 
     await db.flush()
     return table
 
 
 async def clear_table(db: AsyncSession, table_id: int) -> Table:
-    """Manager clears a table back to EMPTY from any state."""
+    """Manager clears a table back to EMPTY from any state (Audit Gap B5)."""
     result = await db.execute(select(Table).where(Table.id == table_id))
     table = result.scalar_one_or_none()
     if table is None:
@@ -68,36 +169,97 @@ async def clear_table(db: AsyncSession, table_id: int) -> Table:
     table.is_occupied = False
     table.current_customer_id = None
     table.occupied_since = None
+    table.cleaning_until = None
+
+    # Close any lingering active sessions for this table
+    from sqlalchemy import update
+    await db.execute(
+        update(Customer)
+        .where(
+            Customer.table_id == table_id,
+            Customer.status.in_(["ACTIVE", "BILL_REQUESTED"]),
+        )
+        .values(status="CLOSED")
+    )
+    # Also cancel any unfinished orders for this cleared table
+    await db.execute(
+        update(Order)
+        .where(
+            Order.table_id == table_id,
+            Order.status.in_(["CONFIRMED", "COOKING", "READY"]),
+        )
+        .values(status="CANCELLED")
+    )
     await db.flush()
     return table
 
 
-async def get_floor_plan(db: AsyncSession) -> list[dict]:
+async def get_floor_plan(db: AsyncSession, tenant_id: uuid.UUID | None = None) -> list[dict]:
     """
-    Return all tables with current status and customer info for the floor plan.
+    Return all tables with derived session counts, active spend, and duration for live floor plan (Audit Gap B1).
     """
-    result = await db.execute(
-        select(Table).order_by(Table.id)
-    )
+    stmt = select(Table)
+    if tenant_id:
+        stmt = stmt.where(Table.tenant_id == tenant_id)
+    stmt = stmt.order_by(Table.id)
+
+    result = await db.execute(stmt)
     tables = result.scalars().all()
 
     floor_plan = []
-    for t in tables:
-        customer_name = None
-        if t.current_customer_id:
-            cust_result = await db.execute(
-                select(Customer.name).where(Customer.id == t.current_customer_id)
-            )
-            customer_name = cust_result.scalar_one_or_none()
+    now = datetime.now(timezone.utc)
 
+    for t in tables:
+        # Fetch active sessions for this table
+        cust_res = await db.execute(
+            select(Customer).where(
+                Customer.table_id == t.id,
+                Customer.status.in_(["ACTIVE", "BILL_REQUESTED"]),
+                Customer.is_active == True,
+            )
+        )
+        active_sessions = cust_res.scalars().all()
+
+        # Fetch active orders sum
+        ord_res = await db.execute(
+            select(func.coalesce(func.sum(Order.total_amount), 0)).where(
+                Order.table_id == t.id,
+                Order.status.in_(["CONFIRMED", "COOKING", "READY", "SERVED"]),
+            )
+        )
+        running_total = float(ord_res.scalar() or 0.0)
+
+        seated_min = 0
+        if t.occupied_since:
+            delta = now - t.occupied_since
+            seated_min = max(0, int(delta.total_seconds() // 60))
+
+        cust_name = active_sessions[0].name if active_sessions else None
         floor_plan.append({
             "id": t.id,
             "label": t.label,
             "capacity": t.capacity,
             "is_occupied": t.is_occupied,
             "status": t.status,
-            "current_customer_name": customer_name,
+            "current_customer_name": cust_name,
+            "qr_version": t.qr_version,
+            "qr_token": str(t.qr_token),
+            "active_sessions_count": len(active_sessions),
+            "active_sessions": [
+                {"customer_id": str(s.id), "name": s.name, "status": s.status}
+                for s in active_sessions
+            ],
+            "running_total": running_total,
             "occupied_since": t.occupied_since,
+            "seated_duration_min": seated_min,
         })
 
     return floor_plan
+
+
+async def list_tables(db: AsyncSession) -> list[Table]:
+    """Fetch all tables with self-healing persistent state reconciliation."""
+    from app.services.table_turnover_service import table_turnover_service
+    await table_turnover_service.reconcile_expired_turnovers(db)
+    res = await db.execute(select(Table).order_by(Table.id))
+    return list(res.scalars().all())

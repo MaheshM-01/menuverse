@@ -1,14 +1,6 @@
-/**
- * Screen 8: 5-Star Review
- * - Animated star rating with Framer Motion scale bounce
- * - Comment textarea
- * - Submit / Skip
- * - Thank you screen after submission
- */
-
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { Star, Send, PartyPopper, X } from "lucide-react";
+import { Star, Send, PartyPopper } from "lucide-react";
 import { useSessionStore } from "../../store/session-store";
 import { useOrderStore } from "../../store/order-store";
 import { useCartStore } from "../../store/cart-store";
@@ -17,7 +9,7 @@ import { reviewApi } from "../../lib/api";
 type ViewState = "review" | "thankyou";
 
 export default function ReviewPage() {
-  const { customer_id, table_id, tenant_slug, active_order_id, clearSession } =
+  const { customer_id, table_id, tenant_slug, tenant_name, active_order_id, clearSession } =
     useSessionStore();
   const { clearOrder } = useOrderStore();
 
@@ -41,7 +33,6 @@ export default function ReviewPage() {
       });
       setView("thankyou");
     } catch {
-      // Still show thank you even if API fails
       setView("thankyou");
     } finally {
       setLoading(false);
@@ -53,51 +44,55 @@ export default function ReviewPage() {
   };
 
   const handleEndSession = () => {
-    const targetSlug = tenant_slug || "hot-chill-resto";
-    const targetTable = table_id || 1;
+    const targetSlug = tenant_slug || window.location.pathname.split("/")[2] || "";
+    const targetTable = table_id;
     clearOrder();
     clearSession();
     useCartStore.getState().clearCart();
-    localStorage.removeItem("restaurant_customer_session");
-    localStorage.removeItem("restaurant_active_order");
-    localStorage.removeItem("shopping-cart-storage");
-    window.location.href = `/r/${targetSlug}/table/${targetTable}`;
+    try {
+      localStorage.removeItem("restaurant_customer_session");
+      localStorage.removeItem("restaurant_active_order");
+      localStorage.removeItem("shopping-cart-storage");
+    } catch {
+      // Ignore
+    }
+    if (targetTable) {
+      window.location.href = `/r/${targetSlug}/table/${targetTable}`;
+    } else if (targetSlug) {
+      window.location.href = `/r/${targetSlug}`;
+    } else {
+      window.location.href = "/discover";
+    }
   };
 
   // Thank You Screen
   if (view === "thankyou") {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] p-4">
+      <div style={{ padding: "3rem 1.5rem", textAlign: "center", fontFamily: "'Inter', sans-serif" }}>
         <motion.div
-          initial={{ scale: 0.5, opacity: 0 }}
+          initial={{ scale: 0.8, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={{ type: "spring", stiffness: 200 }}
-          className="text-center max-w-sm mx-auto"
+          style={{ maxWidth: "420px", margin: "0 auto" }}
         >
-          <motion.div
-            animate={{ y: [0, -10, 0], rotate: [0, 5, -5, 0] }}
-            transition={{ duration: 2, repeat: Infinity }}
-            className="text-6xl mb-6"
-          >
-            <PartyPopper size={64} className="text-amber-400 mx-auto" />
-          </motion.div>
-          <h1 className="text-3xl font-bold gradient-text mb-3">Thank You!</h1>
-          <p className="text-[var(--color-text-secondary)] mb-8">
-            We hope you enjoyed your dining experience at Neural Bites. See you
-            again soon!
+          <div style={{ width: "80px", height: "80px", borderRadius: "50%", background: "rgba(184, 150, 46, 0.15)", color: "#B8962E", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 1.25rem" }}>
+            <PartyPopper size={44} />
+          </div>
+          <h1 style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: "1.8rem", fontWeight: 700, color: "#1A1A1A", margin: "0 0 0.5rem" }}>
+            Thank You for Dining With Us!
+          </h1>
+          <p style={{ fontSize: "0.85rem", color: "#6B6B6B", marginBottom: "1.5rem", lineHeight: 1.5 }}>
+            We hope you had a marvelous experience at <strong>{tenant_name || "Grand Palace Hotel"}</strong>. We look forward to hosting you again soon!
           </p>
 
           {rating > 0 && (
-            <div className="flex justify-center gap-1 mb-6">
+            <div style={{ display: "flex", justifyContent: "center", gap: "0.4rem", marginBottom: "1.5rem" }}>
               {[1, 2, 3, 4, 5].map((i) => (
                 <Star
                   key={i}
                   size={24}
-                  className={
-                    i <= rating
-                      ? "text-amber-400 fill-amber-400"
-                      : "text-[var(--color-text-muted)]"
-                  }
+                  color={i <= rating ? "#B8962E" : "#E5E0D5"}
+                  fill={i <= rating ? "#B8962E" : "none"}
                 />
               ))}
             </div>
@@ -105,113 +100,149 @@ export default function ReviewPage() {
 
           <button
             onClick={handleEndSession}
-            className="px-8 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-cyan-600 text-white font-semibold cursor-pointer"
+            style={{
+              padding: "0.85rem 1.5rem",
+              borderRadius: "12px",
+              border: "none",
+              background: "linear-gradient(135deg, #B8962E 0%, #967822 100%)",
+              color: "#FFFFFF",
+              fontWeight: 700,
+              fontSize: "0.85rem",
+              cursor: "pointer",
+              boxShadow: "0 6px 20px rgba(184, 150, 46, 0.3)",
+            }}
           >
-            End Session
+            Finish & Return to Table Welcome
           </button>
         </motion.div>
       </div>
     );
   }
 
-  // Review Form
   return (
-    <div className="p-4 flex flex-col items-center justify-center min-h-[60vh]">
-      <motion.div
-        initial={{ opacity: 0, y: 30 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-md"
+    <div style={{ padding: "1.5rem", paddingBottom: "6rem", fontFamily: "'Inter', sans-serif" }}>
+      <div
+        style={{
+          maxWidth: "460px",
+          margin: "0 auto",
+          background: "#FFFFFF",
+          borderRadius: "20px",
+          border: "1px solid #E5E0D5",
+          padding: "2rem 1.5rem",
+          boxShadow: "0 10px 30px rgba(0,0,0,0.04)",
+          textAlign: "center",
+        }}
       >
-        <div className="glass rounded-2xl p-6 glow-purple">
-          {/* Header */}
-          <div className="text-center mb-6">
-            <h2 className="text-xl font-bold mb-1">How was your experience?</h2>
-            <p className="text-sm text-[var(--color-text-muted)]">
-              Your feedback helps us improve
-            </p>
-          </div>
+        <div
+          style={{
+            width: "56px",
+            height: "56px",
+            borderRadius: "16px",
+            background: "linear-gradient(135deg, #B8962E, #967822)",
+            color: "#FFFFFF",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            fontSize: "1.5rem",
+            margin: "0 auto 1rem",
+            boxShadow: "0 6px 16px rgba(184, 150, 46, 0.3)",
+          }}
+        >
+          👑
+        </div>
 
-          {/* Star Rating */}
-          <div className="flex justify-center gap-3 mb-8">
-            {[1, 2, 3, 4, 5].map((i) => (
+        <h2 style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: "1.4rem", fontWeight: 700, color: "#1A1A1A", margin: "0 0 0.35rem" }}>
+          Rate Your Dining Experience
+        </h2>
+        <p style={{ fontSize: "0.8rem", color: "#6B6B6B", marginBottom: "1.5rem" }}>
+          How was your meal & service at {tenant_name || "Grand Palace Hotel"} today?
+        </p>
+
+        {/* 5-Star Rating Selector */}
+        <div style={{ display: "flex", justifyContent: "center", gap: "0.6rem", marginBottom: "1.75rem" }}>
+          {[1, 2, 3, 4, 5].map((star) => {
+            const isFilled = star <= (hoveredStar || rating);
+            return (
               <motion.button
-                key={i}
-                onMouseEnter={() => setHoveredStar(i)}
-                onMouseLeave={() => setHoveredStar(0)}
-                onClick={() => setRating(i)}
-                whileHover={{ scale: 1.2 }}
+                key={star}
+                type="button"
+                whileHover={{ scale: 1.25, rotate: 5 }}
                 whileTap={{ scale: 0.9 }}
-                className="focus:outline-none cursor-pointer"
+                onMouseEnter={() => setHoveredStar(star)}
+                onMouseLeave={() => setHoveredStar(0)}
+                onClick={() => setRating(star)}
+                style={{ border: "none", background: "transparent", cursor: "pointer", padding: "4px" }}
               >
                 <Star
-                  size={40}
-                  className={`transition-colors ${
-                    i <= (hoveredStar || rating)
-                      ? "text-amber-400 fill-amber-400"
-                      : "text-[var(--color-text-muted)]"
-                  }`}
+                  size={34}
+                  color={isFilled ? "#B8962E" : "#E5E0D5"}
+                  fill={isFilled ? "#B8962E" : "none"}
+                  strokeWidth={1.8}
                 />
               </motion.button>
-            ))}
-          </div>
+            );
+          })}
+        </div>
 
-          {/* Rating label */}
-          {rating > 0 && (
-            <motion.p
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="text-center text-sm mb-4 text-[var(--color-text-secondary)]"
-            >
-              {rating === 1 && "Poor"}
-              {rating === 2 && "Fair"}
-              {rating === 3 && "Good"}
-              {rating === 4 && "Great!"}
-              {rating === 5 && "Excellent!"}
-            </motion.p>
-          )}
-
-          {/* Comment */}
+        {/* Guest Feedback Textarea */}
+        <div style={{ marginBottom: "1.5rem", textAlign: "left" }}>
+          <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, color: "#6B6B6B", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "0.4rem" }}>
+            Guest Feedback & Comments
+          </label>
           <textarea
             value={comment}
             onChange={(e) => setComment(e.target.value)}
-            placeholder="Tell us what you think... (optional)"
             rows={3}
-            className="w-full px-4 py-3 rounded-xl bg-white/5 border border-[var(--color-border)] text-white text-sm placeholder:text-[var(--color-text-muted)] focus:outline-none focus:border-purple-500 resize-none transition-colors mb-6"
+            placeholder="Tell us what you loved or how we can improve..."
+            style={{ width: "100%", padding: "0.75rem", borderRadius: "12px", border: "1px solid #E5E0D5", background: "#FDFBF7", fontSize: "0.85rem", outline: "none", resize: "none" }}
           />
-
-          {/* Actions */}
-          <div className="space-y-3">
-            <motion.button
-              onClick={handleSubmit}
-              disabled={rating === 0 || loading}
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              className="w-full py-3.5 rounded-xl bg-gradient-to-r from-purple-600 to-cyan-600 text-white font-semibold flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
-            >
-              {loading ? (
-                <motion.div
-                  animate={{ rotate: 360 }}
-                  transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
-                  className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full"
-                />
-              ) : (
-                <>
-                  <Send size={16} />
-                  Submit Review
-                </>
-              )}
-            </motion.button>
-
-            <button
-              onClick={handleSkip}
-              className="w-full py-2.5 text-sm text-[var(--color-text-muted)] flex items-center justify-center gap-1 hover:text-[var(--color-text-secondary)] transition-colors cursor-pointer"
-            >
-              <X size={14} />
-              Skip
-            </button>
-          </div>
         </div>
-      </motion.div>
+
+        {/* Action Buttons */}
+        <div style={{ display: "flex", gap: "0.75rem" }}>
+          <button
+            type="button"
+            onClick={handleSkip}
+            style={{
+              flex: 1,
+              padding: "0.85rem",
+              borderRadius: "12px",
+              border: "1px solid #E5E0D5",
+              background: "#FFFFFF",
+              color: "#6B6B6B",
+              fontWeight: 600,
+              fontSize: "0.85rem",
+              cursor: "pointer",
+            }}
+          >
+            Skip
+          </button>
+
+          <button
+            type="button"
+            onClick={handleSubmit}
+            disabled={rating === 0 || loading}
+            style={{
+              flex: 2,
+              padding: "0.85rem",
+              borderRadius: "12px",
+              border: "none",
+              background: rating === 0 ? "#D4CEBF" : "linear-gradient(135deg, #B8962E 0%, #967822 100%)",
+              color: "#FFFFFF",
+              fontWeight: 700,
+              fontSize: "0.85rem",
+              cursor: rating === 0 ? "not-allowed" : "pointer",
+              boxShadow: rating === 0 ? "none" : "0 6px 20px rgba(184, 150, 46, 0.3)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "0.4rem",
+            }}
+          >
+            <Send size={16} /> Submit Feedback
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

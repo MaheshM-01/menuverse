@@ -1,162 +1,228 @@
-import { useEffect, useState } from "react";
-import { crmApi } from "../../lib/api";
+/**
+ * Customer CRM Page — L'Architecture Light Theme
+ * Guest profiles, visit history, VIP status indicators
+ */
+
+import { useState } from "react";
+import { motion } from "framer-motion";
+import { Search, Download, Mail, ArrowUpDown } from "lucide-react";
+
+const T = {
+  bg: "#FDFBF7", cardBg: "#FFFFFF", gold: "#B8962E", goldLight: "#C5A23D",
+  goldBg: "rgba(184,150,46,0.10)", textPrimary: "#1A1A1A", textSecondary: "#6B6B6B",
+  textMuted: "#9E9E9E", border: "#E5E0D5", success: "#22C55E",
+  warning: "#F59E0B",
+};
+
+interface Guest {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  visits: number;
+  totalSpend: string;
+  tier: "Platinum" | "Gold" | "Silver" | "Standard";
+  lastVisit: string;
+  preferences: string[];
+}
+
+const tierColors: Record<string, { bg: string; color: string }> = {
+  Platinum: { bg: "rgba(184,150,46,0.12)", color: T.gold },
+  Gold: { bg: "rgba(245,158,11,0.1)", color: T.warning },
+  Silver: { bg: "rgba(107,107,107,0.1)", color: T.textSecondary },
+  Standard: { bg: "rgba(0,0,0,0.04)", color: T.textMuted },
+};
+
+const mockGuests: Guest[] = [
+  { id: "g1", name: "Elena Rostova", email: "elena@example.com", phone: "+1 555-0101", visits: 42, totalSpend: "$18,450", tier: "Platinum", lastVisit: "Today", preferences: ["Suite 402", "Spa Regular"] },
+  { id: "g2", name: "Marcus Thorne", email: "marcus@thornecorp.com", phone: "+1 555-0202", visits: 28, totalSpend: "$12,200", tier: "Gold", lastVisit: "Yesterday", preferences: ["Corner Table", "Wagyu"] },
+  { id: "g3", name: "Sophia Chen", email: "sophia.chen@gmail.com", phone: "+1 555-0303", visits: 15, totalSpend: "$6,800", tier: "Silver", lastVisit: "Sep 01", preferences: ["Vegan Menu"] },
+  { id: "g4", name: "James Harrington", email: "j.harrington@biz.com", phone: "+1 555-0404", visits: 8, totalSpend: "$3,200", tier: "Standard", lastVisit: "Aug 28", preferences: ["Wine Pairing"] },
+  { id: "g5", name: "Isabella Moretti", email: "bella@moretti.it", phone: "+39 02-8800", visits: 36, totalSpend: "$15,600", tier: "Platinum", lastVisit: "Today", preferences: ["Terrace Seating", "Champagne"] },
+];
+
+const kpis = [
+  { label: "Total Guests", value: "2,847", change: "+12%" },
+  { label: "VIP Members", value: "342", change: "+8%" },
+  { label: "Avg. Spend/Visit", value: "$285", change: "+5%" },
+  { label: "Return Rate", value: "68%", change: "+3%" },
+];
 
 export default function CustomerCRMPage() {
-  const [customers, setCustomers] = useState<any[]>([]);
-  const [stats, setStats] = useState<any>(null);
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [vipFilter, setVipFilter] = useState<string | undefined>();
-  const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [searchVal, setSearchVal] = useState("");
+  const [filterTier, setFilterTier] = useState<string | null>(null);
 
-  const fetchData = async () => {
-    setLoading(true);
-    try {
-      const [custData, statsData] = await Promise.all([
-        crmApi.getCustomers(page, 20, vipFilter, search || undefined),
-        crmApi.getStats(),
-      ]);
-      setCustomers(custData.customers || []);
-      setTotalPages(custData.total_pages || 1);
-      setStats(statsData);
-    } catch (e) { console.error(e); }
-    setLoading(false);
-  };
-
-  useEffect(() => { fetchData(); }, [page, vipFilter]);
-
-  const handleSearch = () => { setPage(1); fetchData(); };
-
-  const handleExport = async () => {
-    const csv = await crmApi.exportCSV(vipFilter);
-    const blob = new Blob([csv], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "customers.csv";
-    a.click();
-  };
+  const filtered = mockGuests.filter((g) => {
+    const matchSearch = g.name.toLowerCase().includes(searchVal.toLowerCase());
+    const matchTier = !filterTier || g.tier === filterTier;
+    return matchSearch && matchTier;
+  });
 
   return (
-    <div style={{ padding: "2rem", maxWidth: "1400px", margin: "0 auto" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "2rem", flexWrap: "wrap", gap: "1rem" }}>
+    <div>
+      {/* Header */}
+      <div style={{ display: "flex", alignItems: "start", justifyContent: "space-between", marginBottom: "1.5rem", flexWrap: "wrap", gap: "1rem" }}>
         <div>
-          <h1 style={{ fontSize: "2rem", fontWeight: 800, background: "linear-gradient(135deg, #10b981, #06b6d4)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
-            👤 Customer CRM
+          <h1 style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: "2rem", fontWeight: 700, color: T.textPrimary }}>
+            Customer CRM
           </h1>
-          <p style={{ color: "#94a3b8" }}>Guest intelligence, lifetime value tracking & VIP management</p>
+          <p style={{ fontSize: "0.85rem", color: T.textSecondary, marginTop: "0.25rem" }}>
+            Guest profiles, preferences, and loyalty management.
+          </p>
         </div>
-        <button onClick={handleExport} style={{ padding: "0.75rem 1.5rem", background: "linear-gradient(135deg, #10b981, #06b6d4)", border: "none", borderRadius: "12px", color: "white", fontWeight: 700, cursor: "pointer" }}>
-          📥 Export CSV
+        <button style={{
+          display: "flex", alignItems: "center", gap: "0.4rem", padding: "0.5rem 1rem", borderRadius: "8px",
+          border: "none", background: T.gold, color: "#FFFFFF",
+          fontSize: "0.7rem", fontWeight: 700, cursor: "pointer", textTransform: "uppercase", letterSpacing: "0.06em",
+        }}>
+          <Download size={14} /> Export CRM
         </button>
       </div>
 
-      {/* Summary Stats */}
-      {stats && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "1rem", marginBottom: "2rem" }}>
-          <SummaryCard icon="👥" label="Total Guests" value={stats.total_customers} color="#6366f1" />
-          <SummaryCard icon="💰" label="Lifetime Revenue" value={`₹${Math.round(stats.total_lifetime_revenue).toLocaleString()}`} color="#10b981" />
-          <SummaryCard icon="🧾" label="Avg Bill Value" value={`₹${stats.avg_bill_value}`} color="#f59e0b" />
-          <SummaryCard icon="🔁" label="Avg Visits" value={stats.avg_visits_per_customer} color="#ec4899" />
-        </div>
-      )}
+      {/* KPI Cards */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "0.75rem", marginBottom: "1.5rem" }}>
+        {kpis.map((k, i) => (
+          <motion.div
+            key={k.label}
+            initial={{ opacity: 0, y: 15 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: i * 0.06 }}
+            style={{
+              background: T.cardBg, borderRadius: "12px", border: `1px solid ${T.border}`,
+              padding: "1rem", boxShadow: "0 2px 8px rgba(0,0,0,0.02)",
+            }}
+          >
+            <p style={{ fontSize: "0.65rem", fontWeight: 700, color: T.textMuted, textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: "0.4rem" }}>
+              {k.label}
+            </p>
+            <div style={{ display: "flex", alignItems: "baseline", gap: "0.4rem" }}>
+              <span style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: "1.5rem", fontWeight: 700, color: T.textPrimary }}>{k.value}</span>
+              <span style={{ fontSize: "0.7rem", color: T.success, fontWeight: 600 }}>↗ {k.change}</span>
+            </div>
+          </motion.div>
+        ))}
+      </div>
 
-      {/* VIP Badges */}
-      {stats?.segments && (
-        <div style={{ display: "flex", gap: "0.75rem", marginBottom: "1.5rem", flexWrap: "wrap" }}>
-          <VIPBadge label="All" icon="📋" active={!vipFilter} onClick={() => { setVipFilter(undefined); setPage(1); }} count={stats.total_customers} />
-          {Object.entries(stats.segments).map(([status, count]: [string, any]) => (
-            <VIPBadge key={status} label={status} icon={getVIPIcon(status)} active={vipFilter === status} onClick={() => { setVipFilter(status); setPage(1); }} count={count} />
+      {/* Filters */}
+      <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", marginBottom: "1rem", flexWrap: "wrap" }}>
+        <div style={{ position: "relative" }}>
+          <Search size={14} color={T.textMuted} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)" }} />
+          <input
+            value={searchVal}
+            onChange={(e) => setSearchVal(e.target.value)}
+            placeholder="Search guests..."
+            style={{
+              width: "220px", padding: "0.45rem 0.75rem 0.45rem 2rem", borderRadius: "8px",
+              border: `1px solid ${T.border}`, background: T.cardBg, color: T.textPrimary,
+              fontSize: "0.8rem", outline: "none",
+            }}
+          />
+        </div>
+        <div style={{ display: "flex", gap: "0.25rem" }}>
+          {["All", "Platinum", "Gold", "Silver"].map((tier) => (
+            <button
+              key={tier}
+              onClick={() => setFilterTier(tier === "All" ? null : tier)}
+              style={{
+                padding: "0.35rem 0.65rem", borderRadius: "6px",
+                border: `1px solid ${(!filterTier && tier === "All") || filterTier === tier ? T.gold : T.border}`,
+                background: (!filterTier && tier === "All") || filterTier === tier ? T.goldBg : "transparent",
+                color: (!filterTier && tier === "All") || filterTier === tier ? T.gold : T.textMuted,
+                fontSize: "0.7rem", fontWeight: 600, cursor: "pointer",
+              }}
+            >
+              {tier}
+            </button>
           ))}
         </div>
-      )}
-
-      {/* Search Bar */}
-      <div style={{ display: "flex", gap: "0.75rem", marginBottom: "1.5rem" }}>
-        <input
-          type="text" placeholder="🔍 Search by name or phone..."
-          value={search} onChange={(e) => setSearch(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-          style={{ flex: 1, padding: "0.75rem 1rem", background: "rgba(15,23,42,0.6)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "12px", color: "white", fontSize: "0.875rem", outline: "none" }}
-        />
-        <button onClick={handleSearch} style={{ padding: "0.75rem 1.5rem", background: "#6366f1", border: "none", borderRadius: "12px", color: "white", fontWeight: 700, cursor: "pointer" }}>Search</button>
       </div>
 
-      {/* Customer Table */}
-      <div style={{ background: "rgba(15,23,42,0.6)", backdropFilter: "blur(20px)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: "16px", overflow: "hidden" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead>
-            <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
-              {["Guest", "Phone", "Visits", "Total Spend", "Avg Bill", "VIP Status", "Favorite", "Last Visit"].map(h => (
-                <th key={h} style={{ padding: "1rem", textAlign: "left", fontSize: "0.75rem", fontWeight: 600, color: "#64748b", textTransform: "uppercase" }}>{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <tr><td colSpan={8} style={{ padding: "3rem", textAlign: "center", color: "#64748b" }}>Loading...</td></tr>
-            ) : customers.length === 0 ? (
-              <tr><td colSpan={8} style={{ padding: "3rem", textAlign: "center", color: "#64748b" }}>📭 No customers found</td></tr>
-            ) : (
-              customers.map((c, i) => (
-                <tr key={i} style={{ borderBottom: "1px solid rgba(255,255,255,0.04)", transition: "background 0.2s" }} onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(99,102,241,0.05)")} onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}>
-                  <td style={{ padding: "0.875rem 1rem", fontWeight: 600 }}>{c.name}</td>
-                  <td style={{ padding: "0.875rem 1rem", color: "#94a3b8" }}>{c.phone || "—"}</td>
-                  <td style={{ padding: "0.875rem 1rem" }}>{c.total_visits}</td>
-                  <td style={{ padding: "0.875rem 1rem", fontWeight: 700, color: "#10b981" }}>₹{Math.round(c.total_spend).toLocaleString()}</td>
-                  <td style={{ padding: "0.875rem 1rem" }}>₹{Math.round(c.avg_bill_value)}</td>
-                  <td style={{ padding: "0.875rem 1rem" }}><VIPTag status={c.vip_status} /></td>
-                  <td style={{ padding: "0.875rem 1rem", color: "#94a3b8", fontSize: "0.875rem" }}>{c.favorite_dish || "—"}</td>
-                  <td style={{ padding: "0.875rem 1rem", color: "#64748b", fontSize: "0.8rem" }}>{c.last_visit ? new Date(c.last_visit).toLocaleDateString() : "—"}</td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Pagination */}
-      {totalPages > 1 && (
-        <div style={{ display: "flex", justifyContent: "center", gap: "0.5rem", marginTop: "1.5rem" }}>
-          <button disabled={page <= 1} onClick={() => setPage(p => p - 1)} style={{ padding: "0.5rem 1rem", background: "rgba(99,102,241,0.2)", border: "none", borderRadius: "8px", color: "white", cursor: page > 1 ? "pointer" : "not-allowed", opacity: page > 1 ? 1 : 0.5 }}>← Prev</button>
-          <span style={{ padding: "0.5rem 1rem", color: "#94a3b8" }}>Page {page} of {totalPages}</span>
-          <button disabled={page >= totalPages} onClick={() => setPage(p => p + 1)} style={{ padding: "0.5rem 1rem", background: "rgba(99,102,241,0.2)", border: "none", borderRadius: "8px", color: "white", cursor: page < totalPages ? "pointer" : "not-allowed", opacity: page < totalPages ? 1 : 0.5 }}>Next →</button>
+      {/* Guest Table */}
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        style={{
+          background: T.cardBg, borderRadius: "12px", border: `1px solid ${T.border}`,
+          overflow: "hidden", boxShadow: "0 2px 8px rgba(0,0,0,0.02)",
+        }}
+      >
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead>
+              <tr>
+                {["Guest", "Contact", "Visits", "Total Spend", "Tier", "Last Visit", "Preferences"].map((h) => (
+                  <th key={h} style={{
+                    textAlign: "left", padding: "0.75rem 1rem", fontSize: "0.65rem", fontWeight: 700,
+                    color: T.textMuted, textTransform: "uppercase", letterSpacing: "0.08em",
+                    borderBottom: `1px solid ${T.border}`, background: T.bg,
+                  }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.25rem", cursor: "pointer" }}>
+                      {h} <ArrowUpDown size={10} />
+                    </div>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((guest) => {
+                const tc = tierColors[guest.tier];
+                return (
+                  <tr key={guest.id} style={{ borderBottom: `1px solid ${T.border}`, cursor: "pointer" }}
+                    onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = "rgba(0,0,0,0.015)"; }}
+                    onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = "transparent"; }}
+                  >
+                    <td style={{ padding: "0.75rem 1rem" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
+                        <div style={{
+                          width: "32px", height: "32px", borderRadius: "50%",
+                          background: `linear-gradient(135deg, ${T.gold}, ${T.goldLight})`,
+                          display: "flex", alignItems: "center", justifyContent: "center",
+                          color: "#FFF", fontSize: "0.7rem", fontWeight: 700,
+                        }}>
+                          {guest.name.charAt(0)}
+                        </div>
+                        <span style={{ fontSize: "0.8rem", fontWeight: 600, color: T.textPrimary }}>{guest.name}</span>
+                      </div>
+                    </td>
+                    <td style={{ padding: "0.75rem 1rem" }}>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "0.15rem" }}>
+                        <span style={{ fontSize: "0.7rem", color: T.textSecondary, display: "flex", alignItems: "center", gap: "0.25rem" }}>
+                          <Mail size={10} /> {guest.email}
+                        </span>
+                      </div>
+                    </td>
+                    <td style={{ padding: "0.75rem 1rem", fontSize: "0.8rem", fontWeight: 600, color: T.textPrimary }}>{guest.visits}</td>
+                    <td style={{ padding: "0.75rem 1rem", fontSize: "0.8rem", fontWeight: 600, color: T.textPrimary }}>{guest.totalSpend}</td>
+                    <td style={{ padding: "0.75rem 1rem" }}>
+                      <span style={{
+                        padding: "0.2rem 0.5rem", borderRadius: "4px",
+                        background: tc.bg, color: tc.color,
+                        fontSize: "0.65rem", fontWeight: 700, textTransform: "uppercase",
+                      }}>
+                        {guest.tier}
+                      </span>
+                    </td>
+                    <td style={{ padding: "0.75rem 1rem", fontSize: "0.8rem", color: T.textSecondary }}>{guest.lastVisit}</td>
+                    <td style={{ padding: "0.75rem 1rem" }}>
+                      <div style={{ display: "flex", gap: "0.25rem", flexWrap: "wrap" }}>
+                        {guest.preferences.map((p) => (
+                          <span key={p} style={{
+                            padding: "0.15rem 0.4rem", borderRadius: "4px",
+                            background: T.bg, color: T.textSecondary,
+                            fontSize: "0.6rem", fontWeight: 500, border: `1px solid ${T.border}`,
+                          }}>
+                            {p}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
-      )}
+      </motion.div>
     </div>
   );
-}
-
-function SummaryCard({ icon, label, value, color }: { icon: string; label: string; value: string | number; color: string }) {
-  return (
-    <div style={{ background: "rgba(15,23,42,0.6)", backdropFilter: "blur(20px)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: "16px", padding: "1.25rem", textAlign: "center" }}>
-      <div style={{ fontSize: "1.5rem", marginBottom: "0.5rem" }}>{icon}</div>
-      <div style={{ fontSize: "1.75rem", fontWeight: 900, color }}>{value}</div>
-      <div style={{ fontSize: "0.75rem", color: "#64748b", marginTop: "0.25rem" }}>{label}</div>
-    </div>
-  );
-}
-
-function VIPBadge({ label, icon, active, onClick, count }: { label: string; icon: string; active: boolean; onClick: () => void; count: number }) {
-  return (
-    <button onClick={onClick} style={{ padding: "0.5rem 1rem", background: active ? "rgba(99,102,241,0.3)" : "rgba(15,23,42,0.4)", border: active ? "1px solid #6366f1" : "1px solid rgba(255,255,255,0.08)", borderRadius: "20px", color: "white", cursor: "pointer", display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.85rem", transition: "all 0.2s" }}>
-      {icon} {label} <span style={{ background: "rgba(255,255,255,0.1)", padding: "0.1rem 0.4rem", borderRadius: "8px", fontSize: "0.75rem" }}>{count}</span>
-    </button>
-  );
-}
-
-function VIPTag({ status }: { status: string }) {
-  const config: Record<string, { bg: string; color: string; icon: string }> = {
-    CHAMPION: { bg: "rgba(245,158,11,0.2)", color: "#f59e0b", icon: "👑" },
-    VIP: { bg: "rgba(168,85,247,0.2)", color: "#a855f7", icon: "💎" },
-    REGULAR: { bg: "rgba(59,130,246,0.2)", color: "#3b82f6", icon: "🔄" },
-    NEW: { bg: "rgba(100,116,139,0.2)", color: "#94a3b8", icon: "🆕" },
-  };
-  const c = config[status] || config.NEW;
-  return <span style={{ padding: "0.25rem 0.75rem", borderRadius: "12px", background: c.bg, color: c.color, fontSize: "0.8rem", fontWeight: 700 }}>{c.icon} {status}</span>;
-}
-
-function getVIPIcon(status: string) {
-  switch (status) { case "CHAMPION": return "👑"; case "VIP": return "💎"; case "REGULAR": return "🔄"; default: return "🆕"; }
 }

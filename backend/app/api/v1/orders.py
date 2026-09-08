@@ -3,11 +3,13 @@
 import json
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.dependencies import get_current_admin, get_db, get_redis
-from app.db.models import Admin
+from app.db.models import Admin, Order, OrderItem
 from app.schemas.order_schema import (
     OrderAppendItems,
     OrderCheckout,
@@ -15,7 +17,7 @@ from app.schemas.order_schema import (
     OrderStatusUpdate,
     OrderTrackResponse,
 )
-from app.services import crowd_service, order_service
+from app.services import crowd_service, customer_service, order_service
 
 router = APIRouter(prefix="/orders", tags=["Orders"])
 
@@ -165,6 +167,62 @@ async def track_order(order_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     order = await order_service.get_order_with_items(db, order_id)
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
+
+    return OrderTrackResponse(
+        order_id=order.id,
+        status=order.status,
+        ai_predicted_eta_min=order.ai_predicted_eta_min,
+        cooking_started_at=order.cooking_started_at,
+        ready_at=order.ready_at,
+        served_at=order.served_at,
+        total_amount=order.total_amount,
+        items=[{
+            "id": i.id,
+            "dish_id": i.dish_id,
+            "dish_name": i.dish.name if i.dish else "Delicious Dish",
+            "quantity": i.quantity,
+            "unit_price": i.unit_price,
+            "subtotal": i.subtotal,
+            "special_notes": i.special_notes,
+        } for i in order.items],
+    )
+
+
+@router.get("/my-active", response_model=OrderTrackResponse)
+async def get_my_active_order(
+    x_session_token: str | None = Header(None, alias="X-Session-Token"),
+    session_token: str | None = Query(None),
+    customer_id: uuid.UUID | None = Query(None),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Get live active order strictly for the caller's session (IDOR defense - Audit Gap G4).
+    Stranger B at Table 4 cannot see Stranger A's orders.
+    """
+    target_customer_id = customer_id
+    token = x_session_token or session_token
+    if token and not target_customer_id:
+        cust = await customer_service.get_customer_by_session(db, token)
+        if cust:
+            target_customer_id = cust.id
+
+    if not target_customer_id:
+        raise HTTPException(status_code=401, detail="Session token or customer_id required")
+
+    stmt = (
+        select(Order)
+        .options(selectinload(Order.items).selectinload(OrderItem.dish))
+        .where(
+            Order.customer_id == target_customer_id,
+            Order.status.in_(["CONFIRMED", "COOKING", "READY", "SERVED"])
+        )
+        .order_by(Order.created_at.desc())
+        .limit(1)
+    )
+    res = await db.execute(stmt)
+    order = res.scalar_one_or_none()
+    if order is None:
+        raise HTTPException(status_code=404, detail="No active order for this session")
 
     return OrderTrackResponse(
         order_id=order.id,

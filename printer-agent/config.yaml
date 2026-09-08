@@ -1,0 +1,21 @@
+server_url: "ws://localhost:8000/api/v1/print/ws/agent"
+tenant_id: "7ac5c9a2-9f14-47ad-9afa-c9eac31619a4"
+agent_name: "lan-edge-daemon"
+heartbeat_interval_sec: 25
+reconnect_delay_sec: 5
+local_queue_db: "local_print_queue.db"
+
+printers:
+  - alias: "kitchen-1"
+    type: "network"
+    ip: "192.168.1.200"
+    port: 9100
+    brand: "epson"
+  - alias: "cashier-1"
+    type: "network"
+    ip: "192.168.1.201"
+    port: 9100
+    brand: "epson"
+  - alias: "mock-kitchen"
+    type: "mock"
+    brand: "epson"

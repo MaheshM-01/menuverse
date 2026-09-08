@@ -42,7 +42,7 @@ export default function Dish3DModal({ dish, onClose, onAddToCart }: Dish3DModalP
 
   // Render Live Camera AR Overlay Mode if chosen
   if (showAR) {
-    return <ARCameraViewer dish={dish} onClose={() => setShowAR(false)} />;
+    return <ARCameraViewer dish={dish} onClose={() => setShowAR(false)} onAddToCart={onAddToCart} />;
   }
 
   const modelPath = getGLBModelPath(dish.name) || "/models_3d/roast_chicken-optimized.glb";
@@ -94,7 +94,7 @@ export default function Dish3DModal({ dish, onClose, onAddToCart }: Dish3DModalP
                     initial={{ opacity: 0, scale: 0.8 }}
                     animate={{ opacity: 1, scale: 1 }}
                     transition={{ delay: i * 0.1 }}
-                    className="px-2.5 py-1 rounded-xl bg-slate-950/85 backdrop-blur-md border text-[11px] font-semibold flex items-center gap-1.5 shadow-lg"
+                    className="px-2.5 py-1 rounded-xl bg-black/85 backdrop-blur-md border text-[11px] font-semibold flex items-center gap-1.5 shadow-lg"
                     style={{ borderColor: pin.colorHex || "#f59e0b", color: pin.colorHex || "#f59e0b" }}
                   >
                     <span>{pin.icon}</span>

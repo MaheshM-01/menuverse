@@ -3,48 +3,25 @@ Multi-Tenant Context Resolver — FastAPI Middleware & Dependencies.
 
 Resolves tenant from:
   1. X-Tenant-ID header (API clients)
-  2. Subdomain (spicy-bites.menukit.ai → slug='spicy-bites')
-  3. Path parameter (/r/spicy-bites → slug='spicy-bites')
-  4. Custom domain CNAME (menu.tajhotel.com → custom_domain lookup)
-  5. Default tenant (for development / single-tenant mode)
+  2. X-Tenant-Slug header (API clients)
+  3. Authorization Bearer JWT token (authenticated admin/staff/customer)
+  4. Path parameter (/r/{slug}/...)
+  5. Subdomain (spicy-bites.menukit.ai → slug='spicy-bites')
+  6. Custom domain CNAME (menu.tajhotel.com → custom_domain lookup)
+  7. Flagship restaurant fallback (for root/dev requests, resolves hot-chill-resto)
 """
 
 import uuid
 from typing import Optional
 
+import jwt
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.db.models import Tenant
 from app.db.session import get_db
-
-
-# ---------------------------------------------------------------------------
-# Development / Single-Tenant Fallback
-# ---------------------------------------------------------------------------
-DEFAULT_TENANT_SLUG = "default"
-
-
-async def _get_or_create_default_tenant(db: AsyncSession) -> Tenant:
-    """Get or create a default tenant for development / single-tenant mode."""
-    result = await db.execute(
-        select(Tenant).where(Tenant.slug == DEFAULT_TENANT_SLUG)
-    )
-    tenant = result.scalar_one_or_none()
-    if tenant:
-        return tenant
-
-    # Auto-create default tenant for dev
-    tenant = Tenant(
-        name="MenuKit AI (Default)",
-        slug=DEFAULT_TENANT_SLUG,
-        plan_tier="enterprise",
-        subscription_status="active",
-    )
-    db.add(tenant)
-    await db.flush()
-    return tenant
 
 
 # ---------------------------------------------------------------------------
@@ -58,9 +35,11 @@ async def resolve_tenant_from_request(
     Resolve tenant using priority-based lookup:
     1. X-Tenant-ID header
     2. X-Tenant-Slug header
-    3. Subdomain extraction
+    3. JWT Bearer token claims (tenant_id / tenant_slug)
     4. Path-based /r/{slug} extraction
-    5. Custom domain CNAME
+    5. Subdomain extraction
+    6. Custom domain CNAME
+    7. Primary active restaurant fallback (Hot & Chill Resto)
     """
     # 1. Explicit tenant ID header
     tenant_id_header = request.headers.get("X-Tenant-ID")
@@ -70,7 +49,9 @@ async def resolve_tenant_from_request(
             result = await db.execute(
                 select(Tenant).where(Tenant.id == tid, Tenant.is_active == True)
             )
-            return result.scalar_one_or_none()
+            tenant = result.scalar_one_or_none()
+            if tenant:
+                return tenant
         except (ValueError, Exception):
             pass
 
@@ -80,22 +61,39 @@ async def resolve_tenant_from_request(
         result = await db.execute(
             select(Tenant).where(Tenant.slug == slug_header, Tenant.is_active == True)
         )
-        return result.scalar_one_or_none()
+        tenant = result.scalar_one_or_none()
+        if tenant:
+            return tenant
 
-    # 3. Subdomain extraction (e.g. spicy-bites.menukit.ai)
-    host = request.headers.get("host", "")
-    parts = host.split(".")
-    if len(parts) >= 3:
-        subdomain = parts[0]
-        if subdomain not in ("www", "api", "admin"):
-            result = await db.execute(
-                select(Tenant).where(
-                    Tenant.slug == subdomain, Tenant.is_active == True
-                )
+    # 3. JWT Bearer token claims
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.startswith("Bearer "):
+        token = auth_header[7:].strip()
+        try:
+            payload = jwt.decode(
+                token,
+                settings.JWT_SECRET_KEY,
+                algorithms=[settings.JWT_ALGORITHM],
+                options={"verify_exp": False},
             )
-            tenant = result.scalar_one_or_none()
-            if tenant:
-                return tenant
+            token_tid = payload.get("tenant_id")
+            if token_tid:
+                result = await db.execute(
+                    select(Tenant).where(Tenant.id == uuid.UUID(token_tid), Tenant.is_active == True)
+                )
+                tenant = result.scalar_one_or_none()
+                if tenant:
+                    return tenant
+            token_slug = payload.get("tenant_slug")
+            if token_slug:
+                result = await db.execute(
+                    select(Tenant).where(Tenant.slug == token_slug, Tenant.is_active == True)
+                )
+                tenant = result.scalar_one_or_none()
+                if tenant:
+                    return tenant
+        except Exception:
+            pass
 
     # 4. Path-based resolution: /r/{slug}/...
     path = request.url.path
@@ -111,7 +109,22 @@ async def resolve_tenant_from_request(
             if tenant:
                 return tenant
 
-    # 5. Custom domain CNAME lookup
+    # 5. Subdomain extraction (e.g. hot-chill-resto.menukit.ai)
+    host = request.headers.get("host", "")
+    parts = host.split(".")
+    if len(parts) >= 3:
+        subdomain = parts[0]
+        if subdomain not in ("www", "api", "admin"):
+            result = await db.execute(
+                select(Tenant).where(
+                    Tenant.slug == subdomain, Tenant.is_active == True
+                )
+            )
+            tenant = result.scalar_one_or_none()
+            if tenant:
+                return tenant
+
+    # 6. Custom domain CNAME lookup
     if host and "menukit" not in host and "localhost" not in host:
         result = await db.execute(
             select(Tenant).where(
@@ -122,7 +135,19 @@ async def resolve_tenant_from_request(
         if tenant:
             return tenant
 
-    return None
+    # 7. Primary active restaurant fallback (Hot & Chill Resto)
+    primary_res = await db.execute(
+        select(Tenant).where(Tenant.slug == "hot-chill-resto", Tenant.is_active == True)
+    )
+    primary_tenant = primary_res.scalar_one_or_none()
+    if primary_tenant:
+        return primary_tenant
+
+    # Any active restaurant fallback
+    fallback_res = await db.execute(
+        select(Tenant).where(Tenant.is_active == True).limit(1)
+    )
+    return fallback_res.scalar_one_or_none()
 
 
 # ---------------------------------------------------------------------------
@@ -134,21 +159,23 @@ async def get_current_tenant(
 ) -> Tenant:
     """
     FastAPI dependency that resolves the current tenant.
-    Falls back to default tenant in development mode.
+    Guarantees strict tenant isolation.
     """
     tenant = await resolve_tenant_from_request(request, db)
 
-    if tenant:
-        # Check subscription status
-        if tenant.subscription_status == "suspended":
-            raise HTTPException(
-                status_code=403,
-                detail="This restaurant's subscription has been suspended. Please contact support.",
-            )
-        return tenant
+    if not tenant:
+        raise HTTPException(
+            status_code=400,
+            detail="Restaurant context required. Please provide X-Tenant-Slug header or /r/{slug}/ path.",
+        )
 
-    # Fallback to default tenant (development mode)
-    return await _get_or_create_default_tenant(db)
+    # Check subscription status
+    if tenant.subscription_status == "suspended":
+        raise HTTPException(
+            status_code=403,
+            detail="This restaurant's subscription has been suspended. Please contact support.",
+        )
+    return tenant
 
 
 async def get_optional_tenant(

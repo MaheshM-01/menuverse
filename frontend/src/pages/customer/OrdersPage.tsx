@@ -65,7 +65,7 @@ const steps = [
 export default function OrdersPage() {
   const navigate = useNavigate();
   const { order_id, status, eta_remaining, updateStatus, clearOrder } = useOrderStore();
-  const { table_id, active_order_id, tenant_slug, isRegistered, setActiveOrderId } = useSessionStore();
+  const { table_id, active_order_id, session_token, customer_id, tenant_slug, isRegistered, setActiveOrderId } = useSessionStore();
   const [trackData, setTrackData] = useState<OrderTrackResponse | null>(null);
   const [etaCountdown, setEtaCountdown] = useState<number | null>(eta_remaining);
   const [loadingTrack, setLoadingTrack] = useState(true);
@@ -75,6 +75,30 @@ export default function OrdersPage() {
     const oid = order_id || active_order_id;
 
     if (!oid) {
+      if (session_token || customer_id) {
+        setLoadingTrack(true);
+        orderApi
+          .getMyActive(session_token || undefined, customer_id || undefined)
+          .then((data: any) => {
+            if (data && data.order_id) {
+              setActiveOrderId(data.order_id);
+              setTrackData(data);
+              updateStatus(data.status as "CONFIRMED" | "COOKING" | "READY" | "SERVED");
+              if (data.ai_predicted_eta_min) {
+                setEtaCountdown(data.ai_predicted_eta_min);
+              }
+            } else {
+              setTrackData(null);
+            }
+          })
+          .catch(() => {
+            setTrackData(null);
+          })
+          .finally(() => {
+            setLoadingTrack(false);
+          });
+        return;
+      }
       setLoadingTrack(false);
       setTrackData(null);
       return;
@@ -101,7 +125,7 @@ export default function OrdersPage() {
     };
 
     fetchOrder();
-  }, [order_id, active_order_id]);
+  }, [order_id, active_order_id, session_token, customer_id]);
 
   const clearStaleOrder = () => {
     clearOrder();
@@ -166,68 +190,97 @@ export default function OrdersPage() {
   // If NO active order exists or trackData is null, show clean empty state
   if (!trackData || (!order_id && !active_order_id)) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] p-4">
-        <motion.div
-          initial={{ scale: 0.8, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          className="text-center space-y-4"
+      <div style={{ padding: "3rem 1.5rem", textAlign: "center", fontFamily: "'Inter', sans-serif" }}>
+        <div style={{ width: "70px", height: "70px", borderRadius: "50%", background: "#F3EDDF", color: "#B8962E", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 1.25rem" }}>
+          <UtensilsCrossed size={36} />
+        </div>
+        <h2 style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: "1.4rem", fontWeight: 700, color: "#1A1A1A", margin: "0 0 0.5rem" }}>
+          No Active Orders Tracked
+        </h2>
+        <p style={{ fontSize: "0.85rem", color: "#6B6B6B", maxWidth: "320px", margin: "0 auto 1.5rem" }}>
+          Browse our menu and place an order to track live kitchen preparation!
+        </p>
+        <button
+          onClick={() => navigate(tenant_slug ? `/r/${tenant_slug}/menu` : "/customer/menu")}
+          style={{
+            padding: "0.8rem 1.5rem",
+            borderRadius: "12px",
+            border: "none",
+            background: "#B8962E",
+            color: "#FFFFFF",
+            fontWeight: 700,
+            fontSize: "0.85rem",
+            cursor: "pointer",
+          }}
         >
-          <div className="w-16 h-16 rounded-full bg-purple-500/10 border border-purple-500/20 flex items-center justify-center mx-auto text-purple-400 shadow-inner">
-            <Utensils size={32} />
-          </div>
-          <h2 className="text-xl font-bold text-white">No Active Orders Currently</h2>
-          <p className="text-xs text-gray-400 max-w-xs mx-auto">
-            Browse our menu and place an order to track live kitchen preparation!
-          </p>
-          <button
-            onClick={() => navigate(tenant_slug ? `/r/${tenant_slug}/menu` : "/menu")}
-            className="px-6 py-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs cursor-pointer shadow-lg transition-all"
-          >
-            Browse Menu & Order Now
-          </button>
-        </motion.div>
+          Browse Menu & Order Now
+        </button>
       </div>
     );
   }
 
   return (
-    <div className="p-4 space-y-6 relative">
-      {/* 📌 TOP-RIGHT FLOATING COMPACT ETA CORNER WIDGET */}
+    <div style={{ padding: "1.25rem", paddingBottom: "6rem", display: "flex", flexDirection: "column", gap: "1.25rem", fontFamily: "'Inter', sans-serif" }}>
+      {/* TOP FLOATING COMPACT ETA WIDGET */}
       {status !== "SERVED" && (
         <motion.div
           initial={{ scale: 0.8, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
-          className="fixed top-16 right-4 z-40 px-3.5 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 border border-purple-400/40 rounded-full shadow-2xl flex items-center gap-2 text-white"
+          style={{
+            position: "fixed",
+            top: "4.5rem",
+            right: "1rem",
+            zIndex: 40,
+            padding: "0.4rem 0.85rem",
+            background: "linear-gradient(135deg, #B8962E, #967822)",
+            borderRadius: "20px",
+            boxShadow: "0 4px 16px rgba(184, 150, 46, 0.3)",
+            display: "flex",
+            alignItems: "center",
+            gap: "0.5rem",
+            color: "#FFFFFF",
+          }}
         >
-          <div className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center animate-pulse">
-            <Timer size={14} className="text-amber-300" />
-          </div>
+          <Timer size={14} color="#FFFFFF" />
           <div>
-            <div className="text-[10px] uppercase tracking-wider font-extrabold text-purple-200">
+            <div style={{ fontSize: "0.6rem", textTransform: "uppercase", fontWeight: 700, opacity: 0.9 }}>
               Kitchen ETA
             </div>
-            <div className="text-xs font-black text-white leading-tight">
+            <div style={{ fontSize: "0.75rem", fontWeight: 800 }}>
               ~{displayEtaMin} mins left
             </div>
           </div>
         </motion.div>
       )}
 
-
-
       {/* ---- Order Status Stepper ---- */}
-      <div className="glass rounded-2xl p-5 border border-purple-500/20 shadow-xl">
-        <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-          <h2 className="text-base font-bold text-white">Order Preparation Status</h2>
+      <div style={{ background: "#FFFFFF", borderRadius: "16px", border: "1px solid #E5E0D5", padding: "1.25rem", boxShadow: "0 4px 16px rgba(0,0,0,0.03)" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "1.25rem" }}>
+          <h2 style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: "1.2rem", fontWeight: 700, color: "#1A1A1A", margin: 0 }}>
+            Order Preparation Status
+          </h2>
           <button
-            onClick={() => navigate(tenant_slug ? `/r/${tenant_slug}/menu` : "/menu")}
-            className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:scale-105 text-white font-bold text-xs cursor-pointer shadow-lg shadow-purple-500/25 flex items-center gap-1.5 transition-all"
+            onClick={() => navigate(tenant_slug ? `/r/${tenant_slug}/menu` : "/customer/menu")}
+            style={{
+              padding: "0.45rem 0.85rem",
+              borderRadius: "8px",
+              border: "none",
+              background: "#B8962E",
+              color: "#FFFFFF",
+              fontWeight: 700,
+              fontSize: "0.75rem",
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              gap: "0.35rem",
+            }}
           >
-            <Plus size={14} strokeWidth={3} />
-            <span>+ Add More Dishes</span>
+            <Plus size={14} strokeWidth={2.5} />
+            + Add Dishes
           </button>
         </div>
-        <div className="space-y-0">
+
+        <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
           {steps.map((step, index) => {
             const isCompleted = index < currentStepIndex;
             const isCurrent = index === currentStepIndex;
@@ -235,37 +288,45 @@ export default function OrdersPage() {
             const Icon = step.icon;
 
             return (
-              <div key={step.key} className="flex gap-4">
-                <div className="flex flex-col items-center">
+              <div key={step.key} style={{ display: "flex", gap: "1rem" }}>
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
                   <motion.div
                     initial={{ scale: 0 }}
                     animate={{ scale: 1 }}
                     transition={{ delay: index * 0.1 }}
-                    className={`w-9 h-9 rounded-full flex items-center justify-center ${
-                      isCompleted
-                        ? "bg-emerald-500 text-white"
+                    style={{
+                      width: "36px",
+                      height: "36px",
+                      borderRadius: "50%",
+                      background: isCompleted
+                        ? "#22C55E"
                         : isCurrent
-                        ? step.bg + " ring-2 ring-current " + step.color
-                        : "bg-white/5 text-gray-500"
-                    }`}
+                        ? "#B8962E"
+                        : "#F3EDDF",
+                      color: isCompleted || isCurrent ? "#FFFFFF" : "#6B6B6B",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      boxShadow: isCurrent ? "0 4px 12px rgba(184, 150, 46, 0.3)" : "none",
+                    }}
                   >
-                    <Icon size={16} />
+                    <Icon size={18} />
                   </motion.div>
                   {index < steps.length - 1 && (
-                    <div className={`w-0.5 h-10 ${isCompleted ? "bg-emerald-500" : "bg-white/10"}`} />
+                    <div style={{ width: "2px", height: "32px", background: isCompleted ? "#22C55E" : "#E5E0D5" }} />
                   )}
                 </div>
 
-                <div className="pt-1.5 pb-5">
-                  <p className={`font-semibold text-xs ${isPending ? "text-gray-500" : "text-white"}`}>
+                <div style={{ paddingTop: "0.25rem", paddingBottom: "1.25rem" }}>
+                  <p style={{ fontSize: "0.85rem", fontWeight: 700, color: isPending ? "#9E9E9E" : "#1A1A1A", margin: 0 }}>
                     {step.label}
                     {isCurrent && (
-                      <span className="ml-2 text-[10px] text-amber-400 font-bold font-mono">
+                      <span style={{ marginLeft: "6px", fontSize: "0.65rem", color: "#B8962E", fontWeight: 800 }}>
                         (ACTIVE)
                       </span>
                     )}
                   </p>
-                  <p className="text-[11px] text-gray-400 mt-0.5">{step.desc}</p>
+                  <p style={{ fontSize: "0.75rem", color: "#6B6B6B", margin: "2px 0 0" }}>{step.desc}</p>
                 </div>
               </div>
             );
@@ -278,43 +339,41 @@ export default function OrdersPage() {
         const groupedItemsMap = new Map<string, { dish_name: string; quantity: number; subtotal: number }>();
         trackData.items.forEach((item) => {
           const key = item.dish_name || `Dish #${item.dish_id}`;
-          const subtotalNum = typeof item.subtotal === "number" ? item.subtotal : (parseFloat(item.subtotal as any) || 0);
+          const qty = item.quantity || 1;
+          const sub = parseFloat(item.unit_price || "0") * qty;
           const existing = groupedItemsMap.get(key);
           if (existing) {
-            existing.quantity += item.quantity;
-            existing.subtotal += subtotalNum;
+            existing.quantity += qty;
+            existing.subtotal += sub;
           } else {
-            groupedItemsMap.set(key, {
-              dish_name: key,
-              quantity: item.quantity,
-              subtotal: subtotalNum,
-            });
+            groupedItemsMap.set(key, { dish_name: key, quantity: qty, subtotal: sub });
           }
         });
         const groupedItems = Array.from(groupedItemsMap.values());
 
         return (
-          <div className="glass rounded-2xl p-4 border border-white/10 shadow-xl">
-            <h3 className="text-xs font-semibold mb-2.5 flex items-center gap-1.5 text-gray-300">
-              <Clock size={13} />
-              Ordered Items ({groupedItems.length})
+          <div style={{ background: "#FFFFFF", borderRadius: "16px", border: "1px solid #E5E0D5", padding: "1.25rem" }}>
+            <h3 style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: "1.05rem", fontWeight: 700, color: "#1A1A1A", margin: "0 0 0.85rem" }}>
+              Itemized Order List
             </h3>
-            <div className="space-y-1.5">
-              {groupedItems.map((item, idx) => (
-                <div key={idx} className="flex items-center justify-between py-1.5 border-b border-white/5 text-xs">
-                  <div>
-                    <p className="font-medium text-white">{item.dish_name}</p>
-                    <p className="text-[10px] text-gray-400">Qty: {item.quantity}</p>
-                  </div>
-                  <p className="font-semibold text-white">Rs. {item.subtotal.toFixed(0)}</p>
+            <div style={{ borderBottom: "1px solid #EDE8DD", paddingBottom: "0.5rem", marginBottom: "0.85rem" }}>
+              {groupedItems.map((gItem, gIdx) => (
+                <div key={gIdx} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0.35rem 0", fontSize: "0.8rem" }}>
+                  <span style={{ fontWeight: 600, color: "#1A1A1A" }}>
+                    x{gItem.quantity} {gItem.dish_name}
+                  </span>
+                  <span style={{ fontWeight: 700, color: "#1A1A1A" }}>
+                    ₹{gItem.subtotal}
+                  </span>
                 </div>
               ))}
-              <div className="flex items-center justify-between pt-2 mt-1 border-t border-white/10 text-xs">
-                <p className="font-bold text-gray-300">Total Active Bill</p>
-                <p className="font-extrabold text-emerald-400 text-sm">
-                  Rs. {(typeof trackData.total_amount === "number" ? trackData.total_amount : (parseFloat(trackData.total_amount as any) || 0)).toFixed(0)}
-                </p>
-              </div>
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <span style={{ fontSize: "0.75rem", color: "#6B6B6B", fontWeight: 600 }}>Total Order Value</span>
+              <span style={{ fontSize: "1.1rem", fontWeight: 800, color: "#B8962E" }}>
+                ₹{trackData.total_amount}
+              </span>
             </div>
           </div>
         );

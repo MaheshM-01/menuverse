@@ -20,21 +20,18 @@ export default function SaaSPlatformLandingPage() {
   const navigate = useNavigate();
 
   return (
-    <div className="min-h-dvh flex flex-col justify-between p-4 sm:p-8 relative overflow-hidden bg-slate-950 text-white">
-      {/* 3D WebGL Ambient Particle Canvas Background */}
-      <ThreeBackground />
-
+    <div style={{ background: "#FDFBF7", minHeight: "100dvh", color: "#1A1A1A", fontFamily: "'Inter', sans-serif" }} className="flex flex-col justify-between p-4 sm:p-8 relative overflow-hidden">
       {/* Header Bar */}
-      <header className="relative z-10 max-w-5xl w-full mx-auto flex items-center justify-between py-4 border-b border-white/10">
+      <header className="relative z-10 max-w-5xl w-full mx-auto flex items-center justify-between py-4 border-b border-[#E5E0D5]">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-purple-600 via-indigo-600 to-cyan-400 flex items-center justify-center text-white shadow-lg shadow-purple-500/30">
+          <div style={{ background: "linear-gradient(135deg, #B8962E, #967822)" }} className="w-10 h-10 rounded-2xl flex items-center justify-center text-white shadow-md">
             <UtensilsCrossed size={20} />
           </div>
           <div>
-            <h1 className="text-lg font-black tracking-tight bg-gradient-to-r from-white via-purple-200 to-indigo-300 bg-clip-text text-transparent">
+            <h1 style={{ fontFamily: "'Playfair Display', serif" }} className="text-xl font-bold tracking-tight text-[#1A1A1A]">
               MenuKit AI
             </h1>
-            <p className="text-[11px] text-purple-400 font-semibold tracking-wider uppercase">
+            <p className="text-[10px] text-[#B8962E] font-bold tracking-wider uppercase">
               B2B SaaS Restaurant Platform
             </p>
           </div>
@@ -43,14 +40,16 @@ export default function SaaSPlatformLandingPage() {
         <div className="flex items-center gap-3">
           <button
             onClick={() => navigate("/admin/login")}
-            className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shadow-lg shadow-purple-500/25 transition-all cursor-pointer flex items-center gap-1.5"
+            style={{ background: "#1A1A1A", color: "#FFFFFF" }}
+            className="px-4 py-2 rounded-xl font-bold text-xs shadow-sm transition-all cursor-pointer flex items-center gap-1.5 hover:opacity-90"
           >
             <Lock size={14} />
             Hotel Admin Login
           </button>
           <button
             onClick={() => navigate("/super-admin")}
-            className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-white font-bold text-xs shadow-lg shadow-amber-500/25 transition-all cursor-pointer flex items-center gap-1.5"
+            style={{ background: "linear-gradient(135deg, #B8962E, #967822)", color: "#FFFFFF" }}
+            className="px-4 py-2 rounded-xl font-bold text-xs shadow-sm transition-all cursor-pointer flex items-center gap-1.5 hover:opacity-90"
           >
             <ShieldCheck size={14} className="text-amber-200" />
             Super Admin
@@ -64,9 +63,10 @@ export default function SaaSPlatformLandingPage() {
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-purple-500/10 border border-purple-500/30 text-purple-300 text-xs font-bold shadow-inner"
+            style={{ background: "rgba(184,150,46,0.12)", border: "1px solid rgba(184,150,46,0.3)", color: "#B8962E" }}
+            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold shadow-inner"
           >
-            <Sparkles size={14} className="text-amber-400 animate-pulse" />
+            <Sparkles size={14} className="text-[#B8962E] animate-pulse" />
             <span>Multi-Tenant Contactless B2B SaaS Infrastructure</span>
           </motion.div>
 
@@ -74,7 +74,8 @@ export default function SaaSPlatformLandingPage() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1 }}
-            className="text-3xl sm:text-5xl font-black leading-tight bg-gradient-to-r from-white via-purple-100 to-indigo-200 bg-clip-text text-transparent"
+            style={{ fontFamily: "'Playfair Display', serif" }}
+            className="text-3xl sm:text-5xl font-extrabold leading-tight text-[#1A1A1A]"
           >
             Smart AI Platform for Hotels & Restaurants
           </motion.h2>
@@ -83,9 +84,9 @@ export default function SaaSPlatformLandingPage() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2 }}
-            className="text-sm sm:text-base text-gray-400 max-w-2xl mx-auto font-medium"
+            className="text-sm sm:text-base text-[#6B6B6B] max-w-2xl mx-auto font-medium"
           >
-            Hotel owners & managers log into their dedicated portal to manage live KDS kitchen orders, floor plan tables, and generate QR code standees. Customers access hotel menus exclusively by scanning table QR codes.
+            Hotel owners & managers log into their dedicated portal to manage live KDS kitchen orders, floor plan tables, and generate QR code standees. Customers access hotel menus exclusively by scanning table QR codes or discovering nearby properties.
           </motion.p>
         </div>
 
@@ -96,20 +97,21 @@ export default function SaaSPlatformLandingPage() {
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.3 }}
-            className="p-8 rounded-3xl glass border border-purple-500/30 bg-gradient-to-b from-purple-950/40 via-slate-900 to-slate-950 shadow-2xl flex flex-col justify-between space-y-6 hover:border-purple-400/60 transition-all group"
+            style={{ background: "#FFFFFF", borderColor: "#E5E0D5" }}
+            className="p-8 rounded-3xl border shadow-lg flex flex-col justify-between space-y-6 hover:shadow-xl transition-all group"
           >
             <div className="space-y-4">
-              <div className="w-14 h-14 rounded-2xl bg-purple-600/20 border border-purple-500/40 flex items-center justify-center text-purple-400 group-hover:scale-110 transition-transform">
+              <div style={{ background: "rgba(184,150,46,0.12)", border: "1px solid rgba(184,150,46,0.25)", color: "#B8962E" }} className="w-14 h-14 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform">
                 <Building2 size={28} />
               </div>
               <div>
-                <span className="text-[10px] font-extrabold text-purple-400 tracking-wider uppercase">
+                <span className="text-[10px] font-extrabold text-[#B8962E] tracking-wider uppercase">
                   Protected Hotel Portal
                 </span>
-                <h3 className="text-2xl font-bold text-white mt-1">
+                <h3 style={{ fontFamily: "'Playfair Display', serif" }} className="text-2xl font-bold text-[#1A1A1A] mt-1">
                   Hotel Management Login
                 </h3>
-                <p className="text-xs text-gray-400 mt-2 leading-relaxed">
+                <p className="text-xs text-[#6B6B6B] mt-2 leading-relaxed">
                   Log into your hotel admin portal to view KDS kitchen live status, floor plan tables, menu catalog, and generate table QR codes. Requires hotel admin credentials.
                 </p>
               </div>
@@ -117,7 +119,8 @@ export default function SaaSPlatformLandingPage() {
 
             <button
               onClick={() => navigate("/admin/login")}
-              className="w-full py-3.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs cursor-pointer shadow-lg shadow-purple-500/30 flex items-center justify-center gap-2 transition-all"
+              style={{ background: "#1A1A1A", color: "#FFFFFF" }}
+              className="w-full py-3.5 rounded-xl font-bold text-xs cursor-pointer shadow-md flex items-center justify-center gap-2 transition-all hover:bg-[#333333]"
             >
               <Lock size={16} />
               <span>Login to Hotel Admin</span>
@@ -130,20 +133,21 @@ export default function SaaSPlatformLandingPage() {
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.4 }}
-            className="p-8 rounded-3xl glass border border-amber-500/30 bg-gradient-to-b from-amber-950/20 via-slate-900 to-slate-950 shadow-2xl flex flex-col justify-between space-y-6 hover:border-amber-400/60 transition-all group"
+            style={{ background: "#FFFFFF", borderColor: "#E5E0D5" }}
+            className="p-8 rounded-3xl border shadow-lg flex flex-col justify-between space-y-6 hover:shadow-xl transition-all group"
           >
             <div className="space-y-4">
-              <div className="w-14 h-14 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 group-hover:scale-110 transition-transform">
+              <div style={{ background: "rgba(184,150,46,0.12)", border: "1px solid rgba(184,150,46,0.25)", color: "#B8962E" }} className="w-14 h-14 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform">
                 <ShieldCheck size={28} />
               </div>
               <div>
-                <span className="text-[10px] font-extrabold text-amber-400 tracking-wider uppercase">
+                <span className="text-[10px] font-extrabold text-[#B8962E] tracking-wider uppercase">
                   Platform Executive Dashboard
                 </span>
-                <h3 className="text-2xl font-bold text-white mt-1">
+                <h3 style={{ fontFamily: "'Playfair Display', serif" }} className="text-2xl font-bold text-[#1A1A1A] mt-1">
                   Super Admin Portal
                 </h3>
-                <p className="text-xs text-gray-400 mt-2 leading-relaxed">
+                <p className="text-xs text-[#6B6B6B] mt-2 leading-relaxed">
                   Multi-tenant platform oversight: Monitor registered tenant hotels, MRR subscription revenues, AI analytics health, and manage platform tenants.
                 </p>
               </div>
@@ -151,7 +155,8 @@ export default function SaaSPlatformLandingPage() {
 
             <button
               onClick={() => navigate("/super-admin")}
-              className="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-white font-bold text-xs cursor-pointer shadow-lg shadow-amber-500/30 flex items-center justify-center gap-2 transition-all"
+              style={{ background: "linear-gradient(135deg, #B8962E, #967822)", color: "#FFFFFF" }}
+              className="w-full py-3.5 rounded-xl font-bold text-xs cursor-pointer shadow-md flex items-center justify-center gap-2 transition-all hover:opacity-95"
             >
               <ShieldCheck size={16} className="text-amber-200" />
               <span>Open Super Admin Dashboard</span>
@@ -162,13 +167,13 @@ export default function SaaSPlatformLandingPage() {
       </main>
 
       {/* Footer Bar */}
-      <footer className="relative z-10 max-w-5xl w-full mx-auto flex items-center justify-between py-4 border-t border-white/10 text-xs text-gray-400">
+      <footer className="relative z-10 max-w-5xl w-full mx-auto flex items-center justify-between py-4 border-t border-[#E5E0D5] text-xs text-[#6B6B6B]">
         <p>© 2026 MenuKit AI B2B SaaS Platform. All rights reserved.</p>
         <div className="flex items-center gap-4">
-          <button onClick={() => navigate("/admin/login")} className="hover:text-purple-300 transition-colors cursor-pointer">
+          <button onClick={() => navigate("/admin/login")} className="hover:text-[#B8962E] transition-colors cursor-pointer font-medium">
             Hotel Admin Login
           </button>
-          <button onClick={() => navigate("/super-admin")} className="hover:text-purple-300 transition-colors cursor-pointer">
+          <button onClick={() => navigate("/super-admin")} className="hover:text-[#B8962E] transition-colors cursor-pointer font-medium">
             Super Admin
           </button>
         </div>

@@ -1,332 +1,332 @@
 /**
- * Admin View 2: Kitchen Orders Kanban
- * - 4 columns: CONFIRMED | COOKING | READY | SERVED
- * - Order cards with table #, items, ETA
- * - Click to advance status
- * - WebSocket real-time updates
+ * Kitchen Intelligence & Operations Page  L'Architecture Light Theme
+ * Integrates:
+ * - Feature 1: Neural KDS Executive (KDS Core v4.7 with VIP DNA, Cross-Contam Sentinel & Station RT-Load Matrix)
+ * - Feature 2: Expo Master Plating Pass (24" Master Display Synchronization)
+ * - Feature 3: Classic Line Prep Monitor (Compact Orders Table)
  */
 
-import { useEffect, useState, useCallback } from "react";
+import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
+  Flame,
   ChefHat,
+  ShieldAlert,
   Clock,
-  ArrowRight,
-  Loader2,
+  Search,
+  CheckSquare,
+  Square,
   AlertTriangle,
-  CheckCircle2,
-  Bell,
-  UtensilsCrossed,
-  RefreshCw,
+  Layers,
+  ExternalLink,
+  Sparkles,
+  Maximize2,
+  Tv,
 } from "lucide-react";
-import { useAdminStore } from "../../store/admin-store";
-import { adminApi, menuApi } from "../../lib/api";
-import { useWebSocket } from "../../lib/websocket";
-import type { WSEvent, MenuResponse } from "../../lib/types";
+import KDSStationPage from "./KDSStationPage";
+import ExpoPassPage from "./ExpoPassPage";
 
-const columns = [
+interface KitchenProps {
+  theme?: "gold" | "emerald";
+}
+
+interface KitchenOrder {
+  id: string;
+  table: string;
+  timer: string;
+  isUrgent: boolean;
+  isVip: boolean;
+  server: string;
+  items: { name: string; mod?: string; done: boolean; allergy?: string }[];
+}
+
+const mockOrders: KitchenOrder[] = [
   {
-    key: "CONFIRMED",
-    label: "Confirmed",
-    icon: CheckCircle2,
-    color: "text-blue-400",
-    bg: "bg-blue-500/10",
-    border: "border-blue-500/20",
-    nextStatus: "COOKING",
-    nextLabel: "Start Cooking",
+    id: "o1",
+    table: "04",
+    timer: "28:45",
+    isUrgent: true,
+    isVip: true,
+    server: "Emma",
+    items: [
+      { name: "Wagyu Ribeye, Medium Rare", mod: "No Truffle Butter, Extra Asparagus", done: false },
+      { name: "Lobster Thermidor", done: false },
+    ],
   },
   {
-    key: "COOKING",
-    label: "Cooking",
-    icon: ChefHat,
-    color: "text-orange-400",
-    bg: "bg-orange-500/10",
-    border: "border-orange-500/20",
-    nextStatus: "READY",
-    nextLabel: "Mark Ready",
+    id: "o2",
+    table: "12",
+    timer: "14:20",
+    isUrgent: false,
+    isVip: false,
+    server: "James",
+    items: [
+      { name: "Caesar Salad 2", done: true },
+      { name: "Duck Confit", done: false },
+    ],
   },
   {
-    key: "READY",
-    label: "Ready",
-    icon: Bell,
-    color: "text-emerald-400",
-    bg: "bg-emerald-500/10",
-    border: "border-emerald-500/20",
-    nextStatus: "SERVED",
-    nextLabel: "Mark Served",
+    id: "o3",
+    table: "07",
+    timer: "05:10",
+    isUrgent: false,
+    isVip: false,
+    server: "Sofia",
+    items: [
+      { name: "Mushroom Risotto", allergy: "Pine Nuts", done: false },
+    ],
   },
   {
-    key: "SERVED",
-    label: "Served",
-    icon: UtensilsCrossed,
-    color: "text-purple-400",
-    bg: "bg-purple-500/10",
-    border: "border-purple-500/20",
-    nextStatus: null,
-    nextLabel: null,
+    id: "o4",
+    table: "15",
+    timer: "12:33",
+    isUrgent: false,
+    isVip: false,
+    server: "Marcus",
+    items: [
+      { name: "Grilled Sea Bass", done: false },
+      { name: "Tiramisu", done: true },
+    ],
   },
 ];
 
-interface KitchenOrderCard {
-  order_id: string;
-  table_id: number;
-  status: string;
-  items: { name: string; qty: number }[];
-  eta: number | null;
-  created_at: string;
-  customer_name?: string;
-}
+export default function KitchenPage({ theme = "gold" }: KitchenProps) {
+  const [viewMode, setViewMode] = useState<"kds" | "expo" | "classic">("kds");
+  const [orders, setOrders] = useState<KitchenOrder[]>(mockOrders);
+  const [filter, setFilter] = useState<"all" | "urgent" | "vip">("all");
+  const [search, setSearch] = useState("");
 
-export default function KitchenPage() {
-  const { jwt } = useAdminStore();
-  const [orders, setOrders] = useState<KitchenOrderCard[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [advancing, setAdvancing] = useState<string | null>(null);
+  const accent = theme === "emerald" ? "#059669" : "#B8962E";
+  const accentBg = theme === "emerald" ? "rgba(5,150,105,0.10)" : "rgba(184,150,46,0.10)";
 
-  useEffect(() => {
-    if (jwt) loadOrders();
-  }, [jwt]);
-
-  const loadOrders = async () => {
-    setLoading(true);
-    try {
-      const menuData = (await menuApi.getMenu()) as MenuResponse;
-      const allDishes = menuData.categories.flatMap((c) => c.dishes);
-
-      const statuses = ["CONFIRMED", "COOKING", "READY", "SERVED"];
-      const demoOrders: KitchenOrderCard[] = statuses.flatMap(
-        (status, statusIdx) => {
-          const count = status === "SERVED" ? 1 : 2;
-          return Array.from({ length: count }, (_, i) => {
-            const randomDishes = allDishes
-              .sort(() => Math.random() - 0.5)
-              .slice(0, Math.floor(Math.random() * 3) + 1);
-            return {
-              order_id: `ORD-${String(statusIdx * 3 + i + 1).padStart(
-                3,
-                "0"
-              )}`,
-              table_id: Math.floor(Math.random() * 20) + 1,
-              status,
-              items: randomDishes.map((d) => ({
-                name: d.name,
-                qty: Math.floor(Math.random() * 2) + 1,
-              })),
-              eta:
-                status === "CONFIRMED"
-                  ? Math.floor(Math.random() * 15) + 10
-                  : status === "COOKING"
-                  ? Math.floor(Math.random() * 10) + 3
-                  : null,
-              created_at: new Date(
-                Date.now() - Math.random() * 3600000
-              ).toISOString(),
-              customer_name: ["Anand", "Priya", "Karthik", "Meera", "Ravi", "Divya", "Arjun"][
-                Math.floor(Math.random() * 7)
-              ],
-            };
-          });
-        }
-      );
-
-      setOrders(demoOrders);
-    } catch {
-      // Fallback empty
-    } finally {
-      setLoading(false);
-    }
+  const T = {
+    bg: "#FDFBF7",
+    cardBg: "#FFFFFF",
+    gold: accent,
+    goldLight: accent,
+    goldBg: accentBg,
+    textPrimary: "#1A1A1A",
+    textSecondary: "#6B6B6B",
+    textMuted: "#9E9E9E",
+    border: "#E5E0D5",
+    success: "#22C55E",
+    danger: "#DC2626",
   };
 
-  // WebSocket for new orders
-  const handleWSMessage = useCallback((event: WSEvent) => {
-    if (event.event === "new_order" || event.event === "order_updated") {
-      loadOrders();
-    }
-  }, []);
+  const toggleItem = (orderId: string, itemIdx: number) => {
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              items: o.items.map((it, idx) => (idx === itemIdx ? { ...it, done: !it.done } : it)),
+            }
+          : o
+      )
+    );
+  };
 
-  useWebSocket({
-    channel: "kitchen",
-    onMessage: handleWSMessage,
-    enabled: !!jwt,
+  const bumpOrder = (orderId: string) => {
+    setOrders((prev) => prev.filter((o) => o.id !== orderId));
+  };
+
+  const filteredOrders = orders.filter((o) => {
+    if (filter === "urgent" && !o.isUrgent) return false;
+    if (filter === "vip" && !o.isVip) return false;
+    if (search && !o.table.toLowerCase().includes(search.toLowerCase())) return false;
+    return true;
   });
 
-  const handleAdvanceStatus = async (
-    orderId: string,
-    newStatus: string
-  ) => {
-    if (!jwt) return;
-    setAdvancing(orderId);
-    try {
-      await adminApi.updateOrderStatus(
-        orderId,
-        { new_status: newStatus },
-        jwt
-      );
-      setOrders((prev) =>
-        prev.map((o) =>
-          o.order_id === orderId ? { ...o, status: newStatus } : o
-        )
-      );
-    } catch {
-      setOrders((prev) =>
-        prev.map((o) =>
-          o.order_id === orderId ? { ...o, status: newStatus } : o
-        )
-      );
-    } finally {
-      setAdvancing(null);
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <Loader2 size={32} className="animate-spin text-purple-400" />
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-4">
-      {/* Header with refresh */}
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-bold flex items-center gap-2">
-          <ChefHat size={20} className="text-orange-400" />
-          Kitchen Orders
-        </h2>
-        <button
-          onClick={loadOrders}
-          className="p-2 rounded-lg hover:bg-white/5 transition-colors cursor-pointer"
-        >
-          <RefreshCw size={16} className="text-[var(--color-text-muted)]" />
-        </button>
+    <div className="flex flex-col min-h-full bg-[#FDFBF7] text-[#1A1A1A] font-sans -m-6">
+      {/* ========================================================================= */}
+      {/* KITCHEN TOP EXECUTIVE FEATURE SWITCHER BAR */}
+      {/* ========================================================================= */}
+      <div className="bg-white border-b border-[#E5E0D5] px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-40 shadow-2xs">
+        {/* Left: Mode Title & Features Tabs */}
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#B8962E] to-[#8C6D1F] flex items-center justify-center text-white font-bold shadow-xs">
+              <ChefHat className="w-5 h-5 text-white" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold tracking-tight text-[#1A1A1A] leading-tight">
+                Kitchen Operations
+              </h2>
+              <p className="text-[10px] text-[#6B6B6B]">L'Architecture Neural Suite</p>
+            </div>
+          </div>
+
+          <div className="h-6 w-px bg-[#E5E0D5] hidden md:block" />
+
+          {/* Feature Selector Buttons */}
+          <div className="flex items-center gap-1.5 p-1 bg-[#F7F3EB] rounded-xl border border-[#E5E0D5]">
+            <button
+              onClick={() => setViewMode("kds")}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                viewMode === "kds"
+                  ? "bg-[#B8962E] text-white shadow-xs"
+                  : "text-[#6B6B6B] hover:text-[#1A1A1A]"
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>⚡ Neural KDS Executive (v4.7)</span>
+              <span className="w-1.5 h-1.5 rounded-full bg-[#059669] animate-pulse" />
+            </button>
+
+            <button
+              onClick={() => setViewMode("expo")}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                viewMode === "expo"
+                  ? "bg-[#059669] text-white shadow-xs"
+                  : "text-[#6B6B6B] hover:text-[#1A1A1A]"
+              }`}
+            >
+              <Tv className="w-3.5 h-3.5" />
+              <span>🍽️ Expo Plating Pass</span>
+            </button>
+
+            <button
+              onClick={() => setViewMode("classic")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                viewMode === "classic"
+                  ? "bg-white text-[#1A1A1A] shadow-xs border border-[#E5E0D5]"
+                  : "text-[#6B6B6B] hover:text-[#1A1A1A]"
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>📋 Classic Line Tickets ({orders.length})</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Right: Standalone Fullscreen Link */}
+        <div className="flex items-center gap-2">
+          <a
+            href="/admin/kds"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#FDFBF7] text-[#B8962E] border border-[#B8962E]/30 hover:bg-[#B8962E]/10 transition-colors shadow-2xs"
+            title="Open Dedicated Fullscreen KDS on Tablet"
+          >
+            <Maximize2 className="w-3.5 h-3.5" />
+            <span>Dedicated Tablet Window</span>
+          </a>
+        </div>
       </div>
 
-      {/* Kanban Board */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-        {columns.map((col) => {
-          const colOrders = orders.filter((o) => o.status === col.key);
-          const Icon = col.icon;
+      {/* ========================================================================= */}
+      {/* DYNAMIC VIEW CONTAINER */}
+      {/* ========================================================================= */}
+      <div className="flex-1">
+        {viewMode === "kds" && (
+          <div className="w-full">
+            <KDSStationPage />
+          </div>
+        )}
 
-          return (
-            <div
-              key={col.key}
-              className={`rounded-2xl border ${col.border} p-4 min-h-[300px]`}
-            >
-              {/* Column Header */}
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-2">
-                  <Icon size={16} className={col.color} />
-                  <span className={`text-sm font-semibold ${col.color}`}>
-                    {col.label}
-                  </span>
-                </div>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-xs font-medium ${col.bg} ${col.color}`}
+        {viewMode === "expo" && (
+          <div className="w-full">
+            <ExpoPassPage />
+          </div>
+        )}
+
+        {viewMode === "classic" && (
+          <div className="p-6">
+            {/* Sub-header Filter for Classic Line */}
+            <div className="flex items-center justify-between pb-4 border-b border-[#E5E0D5] gap-4">
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setFilter("all")}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold ${
+                    filter === "all" ? "bg-[#B8962E] text-white" : "bg-white border border-[#E5E0D5] text-[#6B6B6B]"
+                  }`}
                 >
-                  {colOrders.length}
-                </span>
+                  All ({orders.length})
+                </button>
+                <button
+                  onClick={() => setFilter("urgent")}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold ${
+                    filter === "urgent" ? "bg-[#DC2626] text-white" : "bg-white border border-[#E5E0D5] text-[#6B6B6B]"
+                  }`}
+                >
+                  Urgent ({orders.filter((o) => o.isUrgent).length})
+                </button>
+                <button
+                  onClick={() => setFilter("vip")}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold ${
+                    filter === "vip" ? "bg-[#B8962E] text-white" : "bg-white border border-[#E5E0D5] text-[#6B6B6B]"
+                  }`}
+                >
+                  VIP ({orders.filter((o) => o.isVip).length})
+                </button>
               </div>
 
-              {/* Order Cards */}
-              <div className="space-y-3">
-                <AnimatePresence>
-                  {colOrders.map((order) => (
-                    <motion.div
-                      key={order.order_id}
-                      layout
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, x: 50 }}
-                      className="glass rounded-xl p-3 space-y-2"
-                    >
-                      {/* Header */}
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-mono text-[var(--color-text-muted)]">
-                          {order.order_id}
-                        </span>
-                        <span className="text-xs font-bold text-purple-300">
-                          Table #{order.table_id}
-                        </span>
-                      </div>
-
-                      {/* Customer */}
-                      {order.customer_name && (
-                        <p className="text-xs text-[var(--color-text-secondary)]">
-                          {order.customer_name}
-                        </p>
-                      )}
-
-                      {/* Items */}
-                      <div className="space-y-1">
-                        {order.items.map((item, idx) => (
-                          <div
-                            key={idx}
-                            className="flex items-center justify-between text-xs"
-                          >
-                            <span className="text-[var(--color-text-secondary)]">
-                              {item.name}
-                            </span>
-                            <span className="text-[var(--color-text-muted)]">
-                              x{item.qty}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-
-                      {/* ETA */}
-                      {order.eta && (
-                        <div className="flex items-center gap-1 text-xs text-amber-400">
-                          <Clock size={10} />
-                          <span>~{order.eta} min</span>
-                        </div>
-                      )}
-
-                      {/* Priority indicator */}
-                      {order.eta && order.eta > 20 && (
-                        <div className="flex items-center gap-1 text-xs text-red-400">
-                          <AlertTriangle size={10} />
-                          <span>Overdue</span>
-                        </div>
-                      )}
-
-                      {/* Advance Button */}
-                      {col.nextStatus && (
-                        <motion.button
-                          onClick={() =>
-                            handleAdvanceStatus(
-                              order.order_id,
-                              col.nextStatus!
-                            )
-                          }
-                          disabled={advancing === order.order_id}
-                          whileHover={{ scale: 1.02 }}
-                          whileTap={{ scale: 0.98 }}
-                          className={`w-full mt-1 py-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1 transition-all cursor-pointer ${col.bg} ${col.color} border ${col.border} hover:opacity-80`}
-                        >
-                          {advancing === order.order_id ? (
-                            <Loader2 size={12} className="animate-spin" />
-                          ) : (
-                            <>
-                              {col.nextLabel}
-                              <ArrowRight size={12} />
-                            </>
-                          )}
-                        </motion.button>
-                      )}
-                    </motion.div>
-                  ))}
-                </AnimatePresence>
-
-                {colOrders.length === 0 && (
-                  <p className="text-center text-xs text-[var(--color-text-muted)] py-8">
-                    No orders
-                  </p>
-                )}
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#9E9E9E]" />
+                <input
+                  type="text"
+                  placeholder="Search table..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="pl-8 pr-3 py-1 text-xs bg-white border border-[#E5E0D5] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#B8962E] w-40"
+                />
               </div>
             </div>
-          );
-        })}
+
+            {/* Classic Orders Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 mt-5">
+              {filteredOrders.map((order) => (
+                <div
+                  key={order.id}
+                  className={`bg-white rounded-2xl border-2 p-4 flex flex-col justify-between shadow-xs ${
+                    order.isUrgent ? "border-[#DC2626]" : "border-[#E5E0D5]"
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between pb-3 border-b border-[#F7F3EB]">
+                      <span className="text-xl font-black text-[#1A1A1A]">Table {order.table}</span>
+                      <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-[#F7F3EB] text-[#1A1A1A]">
+                        ⏱ {order.timer}
+                      </span>
+                    </div>
+
+                    <div className="mt-3 flex flex-col gap-2">
+                      {order.items.map((it, idx) => (
+                        <div
+                          key={idx}
+                          onClick={() => toggleItem(order.id, idx)}
+                          className="flex items-start gap-2 cursor-pointer p-2 rounded-lg hover:bg-[#FDFBF7]"
+                        >
+                          {it.done ? (
+                            <CheckSquare className="w-4 h-4 text-[#059669] shrink-0 mt-0.5" />
+                          ) : (
+                            <Square className="w-4 h-4 text-[#9E9E9E] shrink-0 mt-0.5" />
+                          )}
+                          <div>
+                            <div className={`text-xs font-bold ${it.done ? "line-through text-[#9E9E9E]" : "text-[#1A1A1A]"}`}>
+                              {it.name}
+                            </div>
+                            {it.mod && <div className="text-[10px] text-[#B8962E]">{it.mod}</div>}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="mt-4 pt-3 border-t border-[#F7F3EB]">
+                    <button
+                      onClick={() => bumpOrder(order.id)}
+                      className="w-full py-2 rounded-xl text-xs font-bold bg-[#059669] text-white hover:bg-[#047857] shadow-xs"
+                    >
+                      BUMP TICKET
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -15,6 +15,12 @@ class Settings(BaseSettings):
     # PostgreSQL
     DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/restaurant_ai_db"
 
+    # DB Pool Tuning
+    DATABASE_POOL_SIZE: int = 20
+    DATABASE_MAX_OVERFLOW: int = 10
+    DATABASE_POOL_TIMEOUT: int = 30
+    DATABASE_POOL_RECYCLE: int = 1800  # Recycle connections every 30 mins
+
     # Redis
     REDIS_URL: str = "redis://localhost:6379/0"
 
@@ -23,9 +29,24 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRY_MINUTES: int = 480
 
-    # Stripe
+    # Payment Gateway (gateway-agnostic — swap provider via env)
+    PAYMENT_GATEWAY: str = "manual"          # "stripe" | "manual" | "mock"
+    PAYMENT_WEBHOOK_SECRET: str = ""         # Gateway webhook secret for signature verification
+    PAYMENT_EXPIRY_MINUTES: int = 15         # Auto-expire unpaid payments after N minutes
+
+    # Razorpay (V11 Plan)
+    RAZORPAY_KEY_ID: str = ""
+    RAZORPAY_KEY_SECRET: str = ""
+    RAZORPAY_WEBHOOK_SECRET: str = ""
+
+    # Stripe (GitHub Student Pack — alternative gateway)
     STRIPE_SECRET_KEY: str = ""
+    STRIPE_PUBLISHABLE_KEY: str = ""
     STRIPE_WEBHOOK_SECRET: str = ""
+
+    # SendGrid (free 100/day tier)
+    SENDGRID_API_KEY: str = ""
+    SENDGRID_FROM_EMAIL: str = "billing@menukit.ai"
 
     # 3D Model Generation (NVIDIA NIM TRELLIS + HuggingFace fallback)
     NVIDIA_API_KEY: str = ""
@@ -36,6 +57,19 @@ class Settings(BaseSettings):
     APP_HOST: str = "0.0.0.0"
     APP_PORT: int = 8000
     APP_DEBUG: bool = True
+    APP_VERSION: str = "4.0.0"
+    SESSION_ISOLATION_ENABLED: bool = True
+    SESSION_TTL_MINUTES: int = 45
+
+    # Frontend
+    FRONTEND_URL: str = "http://localhost:3000"
+    CORS_ORIGINS: list[str] = [
+        "http://localhost:3000",
+        "http://localhost:3001",
+    ]
+
+    # Backup
+    BACKUP_PASSPHRASE: str = ""
 
     @property
     def SYNC_DATABASE_URL(self) -> str:
@@ -46,3 +80,4 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+

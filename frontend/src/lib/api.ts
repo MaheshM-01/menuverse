@@ -62,7 +62,7 @@ class ApiClient {
     return this.request("/menu");
   }
 
-  async onboardCustomer(data: { name: string; phone_number?: string; table_id?: number; order_mode?: string }) {
+  async onboardCustomer(data: { name: string; phone_number?: string; table_id?: number; order_mode?: string; device_token?: string }) {
     return this.request("/customers/register", {
       method: "POST",
       body: JSON.stringify({
@@ -70,6 +70,7 @@ class ApiClient {
         phone: data.phone_number,
         table_id: data.table_id,
         order_mode: data.order_mode || "DINE_IN",
+        device_token: data.device_token,
       }),
     });
   }
@@ -100,17 +101,69 @@ class ApiClient {
     return this.request(`/recommendations/${dishId}`);
   }
 
-  async createPaymentIntent(data: { order_id: string }) {
-    return this.request("/payments/create-intent", {
+  async createPaymentIntent(data: { order_id: string; customer_id?: string; payment_method?: string }) {
+    return this.request<{
+      payment_id: string;
+      order_id: string;
+      amount: number;
+      currency: string;
+      gateway_provider: string;
+      gateway_order_id: string;
+      key_id: string;
+      status: string;
+    }>("/payments/create-intent", {
       method: "POST",
       body: JSON.stringify(data),
     });
   }
 
-  async requestCashPayment(data: { order_id: string; customer_id: string }) {
-    return this.request("/payments/request-cash", {
+  async requestCashPayment(data: { order_id: string; customer_id?: string }) {
+    return this.request<{
+      status: string;
+      payment_id: string;
+      order_id: string;
+      amount: number;
+    }>("/payments/request-cash", {
       method: "POST",
       body: JSON.stringify(data),
+    });
+  }
+
+  async verifyOnlinePayment(data: {
+    payment_id: string;
+    gateway_payment_id?: string;
+    gateway_signature?: string;
+    gateway_order_id?: string;
+  }) {
+    return this.request<{
+      status: string;
+      payment_id: string;
+      order_id: string;
+      amount: number;
+      message: string;
+    }>("/payments/verify-online", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async getPaymentTransactions() {
+    return this.request<{
+      transactions: Array<{
+        id: string;
+        payment_id: string;
+        order_id: string;
+        table: string;
+        amount: number;
+        currency: string;
+        method: string;
+        status: string;
+        gateway: string;
+        created_at: string;
+      }>;
+      total_count: number;
+    }>("/payments/transactions", {
+      method: "GET",
     });
   }
 
@@ -206,7 +259,7 @@ class ApiClient {
     const formData = new FormData();
     formData.append("file", file);
 
-    const response = await fetch(`${API_BASE}/admin/menu/${dishId}/upload`, {
+    const response = await fetch(`${getApiBase()}/admin/menu/${dishId}/upload`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${jwt}`,
@@ -244,8 +297,16 @@ export const menuApi = {
 };
 
 export const customerApi = {
-  onboard: (data: { name: string; phone_number?: string; table_id?: number; order_mode?: string }) =>
+  onboard: (data: { name: string; phone_number?: string; table_id?: number; order_mode?: string; device_token?: string }) =>
     api.onboardCustomer(data),
+  getMe: (sessionToken: string) =>
+    fetch(`${BILLING_BASE}/api/v1/customers/me`, {
+      headers: { "X-Session-Token": sessionToken },
+    }).then((r) => r.json()),
+  getBill: (sessionToken: string) =>
+    fetch(`${BILLING_BASE}/api/v1/customers/me/bill`, {
+      headers: { "X-Session-Token": sessionToken },
+    }).then((r) => r.json()),
 };
 
 export const orderApi = {
@@ -254,7 +315,28 @@ export const orderApi = {
   addItems: (orderId: string, data: { customer_id: string; items: unknown[] }) =>
     api.appendOrder(orderId, data),
   track: (orderId: string) => api.trackOrder(orderId),
+  getMyActive: (sessionToken?: string, customerId?: string) => {
+    const params = new URLSearchParams();
+    if (sessionToken) params.set("session_token", sessionToken);
+    if (customerId) params.set("customer_id", customerId);
+    return fetch(`${BILLING_BASE}/api/v1/orders/my-active?${params}`, {
+      headers: sessionToken ? { "X-Session-Token": sessionToken } : {},
+    }).then((r) => {
+      if (!r.ok) throw new Error("No active order");
+      return r.json();
+    });
+  },
   getActiveTableOrder: (tableId: number) => api.getActiveTableOrder(tableId),
+};
+
+export const tableApi = {
+  resolveQr: (qrToken: string, sig?: string) => {
+    const query = sig ? `?sig=${encodeURIComponent(sig)}` : "";
+    return fetch(`${BILLING_BASE}/api/v1/admin/tables/public/qr/resolve/${qrToken}${query}`).then((r) => {
+      if (!r.ok) throw new Error("Invalid or expired QR code");
+      return r.json();
+    });
+  },
 };
 
 export const recommendationApi = {
@@ -262,9 +344,16 @@ export const recommendationApi = {
 };
 
 export const paymentApi = {
-  createIntent: (data: { order_id: string }) => api.createPaymentIntent(data),
-  requestCash: (data: { order_id: string; customer_id: string }) =>
+  createIntent: (data: { order_id: string; customer_id?: string; payment_method?: string }) => api.createPaymentIntent(data),
+  requestCash: (data: { order_id: string; customer_id?: string }) =>
     api.requestCashPayment(data),
+  verifyOnline: (data: {
+    payment_id: string;
+    gateway_payment_id?: string;
+    gateway_signature?: string;
+    gateway_order_id?: string;
+  }) => api.verifyOnlinePayment(data),
+  getTransactions: () => api.getPaymentTransactions(),
 };
 
 export const reviewApi = {
@@ -308,7 +397,7 @@ export const adminApi = {
 // NEW: Billing, Analytics, CRM, Super Admin API Methods
 // =====================================================================
 
-const BILLING_BASE = "http://localhost:8000";
+const BILLING_BASE = getApiHost();
 
 export const billingApi = {
   generateInvoice: (orderId: string) =>
@@ -419,3 +508,42 @@ export const superAdminApi = {
     ),
 };
 
+
+export const settingsApi = {
+  getBankingSettings: (token?: string) =>
+    fetch(`${BILLING_BASE}/api/v1/payments/settings/banking`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    }).then((r) => r.json()),
+
+  saveBankingSettings: (data: any, token?: string) =>
+    fetch(`${BILLING_BASE}/api/v1/payments/settings/banking`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(data),
+    }).then((r) => r.json()),
+};
+
+export const tableLockApi = {
+  lockTable: (tableId: number, sessionId: string, customerName = "Guest", durationSeconds = 300) =>
+    fetch(`${BILLING_BASE}/api/v1/admin/tables/${tableId}/lock`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session_id: sessionId, customer_name: customerName, duration_seconds: durationSeconds }),
+    }).then((r) => r.json()),
+
+  unlockTable: (tableId: number, sessionId?: string, force = false) =>
+    fetch(`${BILLING_BASE}/api/v1/admin/tables/${tableId}/unlock`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session_id: sessionId, force }),
+    }).then((r) => r.json()),
+
+  markCleaned: (tableId: number, token?: string) =>
+    fetch(`${BILLING_BASE}/api/v1/admin/tables/${tableId}/mark-cleaned`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    }).then((r) => r.json()),
+};

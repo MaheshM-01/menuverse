@@ -126,18 +126,21 @@ export default function MenuPage() {
   };
 
   const loadMenu = async () => {
+    setLoading(true);
+    setError("");
     try {
       const data = (await menuApi.getMenu()) as MenuResponse;
       setMenu(data.categories);
       setActiveCategory("all");
-    } catch {
+    } catch (err: unknown) {
+      console.error("Failed to load menu:", err);
       setError("Failed to load menu. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
-  const handleAddToCart = (dish: DishResponse, e: React.MouseEvent<HTMLButtonElement>) => {
+  const handleAddToCart = (dish: DishResponse, e?: React.MouseEvent<HTMLButtonElement>) => {
     // Add to cart store
     addItem({
       dish_id: dish.id,
@@ -148,23 +151,25 @@ export default function MenuPage() {
     setAddedDishId(dish.id);
     setTimeout(() => setAddedDishId(null), 800);
 
-    // Spawn Flying Particle Animation toward Cart icon
-    const rect = e.currentTarget.getBoundingClientRect();
-    const particleId = Date.now() + Math.random();
-    setFlyingParticles((prev) => [
-      ...prev,
-      {
-        id: particleId,
-        startX: rect.left + rect.width / 2,
-        startY: rect.top + rect.height / 2,
-        dishName: dish.name,
-      },
-    ]);
+    // Spawn Flying Particle Animation toward Cart icon (if triggered via mouse click)
+    if (e && e.currentTarget) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const particleId = Date.now() + Math.random();
+      setFlyingParticles((prev) => [
+        ...prev,
+        {
+          id: particleId,
+          startX: rect.left + rect.width / 2,
+          startY: rect.top + rect.height / 2,
+          dishName: dish.name,
+        },
+      ]);
 
-    // Remove particle after animation duration
-    setTimeout(() => {
-      setFlyingParticles((prev) => prev.filter((p) => p.id !== particleId));
-    }, 900);
+      // Remove particle after animation duration
+      setTimeout(() => {
+        setFlyingParticles((prev) => prev.filter((p) => p.id !== particleId));
+      }, 900);
+    }
   };
 
   // Build Fuse.js search index when menu loads
@@ -219,11 +224,21 @@ export default function MenuPage() {
 
   if (error) {
     return (
-      <div className="p-8 text-center space-y-4">
-        <p className="text-red-400 font-medium text-sm">{error}</p>
+      <div style={{ padding: "3rem 1.5rem", textAlign: "center", fontFamily: "'Inter', sans-serif" }}>
+        <p style={{ color: "#DC2626", fontWeight: 600, fontSize: "0.85rem", marginBottom: "1rem" }}>{error}</p>
         <button
           onClick={loadMenu}
-          className="px-4 py-2 bg-purple-600 rounded-xl text-white font-medium text-sm cursor-pointer"
+          style={{
+            padding: "0.75rem 1.5rem",
+            borderRadius: "12px",
+            border: "none",
+            background: "#B8962E",
+            color: "#FFFFFF",
+            fontWeight: 700,
+            fontSize: "0.85rem",
+            cursor: "pointer",
+            boxShadow: "0 4px 16px rgba(184, 150, 46, 0.25)",
+          }}
         >
           Try Again
         </button>
@@ -256,15 +271,15 @@ export default function MenuPage() {
               duration: 0.85,
               ease: [0.16, 1, 0.3, 1],
             }}
-            className="pointer-events-none px-3 py-1.5 rounded-full bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-extrabold text-xs shadow-2xl border border-purple-300 flex items-center gap-1.5"
+            className="pointer-events-none px-3 py-1.5 rounded-full bg-gradient-to-r from-amber-600 to-amber-700 text-white font-extrabold text-xs shadow-2xl flex items-center gap-1.5"
           >
-            <ShoppingBag size={14} className="text-amber-300 animate-bounce" />
+            <ShoppingBag size={14} className="text-amber-200 animate-bounce" />
             +1 {particle.dishName.split(" ")[0]}
           </motion.div>
         ))}
       </AnimatePresence>
 
-      {/* Search Bar with Auto-Complete + Always Visible Plus (+) Add Menu Button */}
+      {/* Search Bar */}
       <div className="p-4 pb-0 flex items-center gap-2">
         <SearchAutoComplete
           allDishes={allDishesFlat}
@@ -273,7 +288,7 @@ export default function MenuPage() {
         />
       </div>
 
-      {/* 🥗 Dietary Filter Pills */}
+      {/* Dietary Filter Pills */}
       <DietaryFilterBar
         activeFilter={dietaryFilter}
         onFilterChange={setDietaryFilter}
@@ -282,15 +297,15 @@ export default function MenuPage() {
       {/* Customer Offers Banner */}
       {customerOffers.length > 0 && (
         <div className="px-4">
-          <div className="p-3 bg-gradient-to-r from-amber-500/20 via-purple-500/20 to-indigo-500/20 rounded-2xl border border-amber-500/30 flex items-center justify-between gap-2 shadow-lg">
-            <div className="flex items-center gap-2">
-              <Tag size={18} className="text-amber-400 flex-shrink-0" />
+          <div style={{ padding: "0.85rem 1rem", borderRadius: "14px", background: "linear-gradient(135deg, #F9F6EE 0%, #F3EDDF 100%)", border: "1px solid #E5E0D5", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
+              <Tag size={18} color="#B8962E" />
               <div>
-                <h4 className="text-xs font-bold text-amber-300">
+                <h4 style={{ fontSize: "0.8rem", fontWeight: 700, color: "#1A1A1A", margin: 0 }}>
                   {customerOffers[0].title}
                 </h4>
-                <p className="text-[10px] text-gray-300">
-                  Use code <strong className="text-amber-400">{customerOffers[0].promo_code}</strong> for {customerOffers[0].discount_pct}% OFF!
+                <p style={{ fontSize: "0.7rem", color: "#6B6B6B", margin: "2px 0 0" }}>
+                  Use code <strong style={{ color: "#B8962E" }}>{customerOffers[0].promo_code}</strong> for {customerOffers[0].discount_pct}% OFF!
                 </p>
               </div>
             </div>
@@ -298,22 +313,33 @@ export default function MenuPage() {
         </div>
       )}
 
-      {/* ---- Category Tabs with 'All' tab & Plus (+) Add Menu Button ---- */}
+      {/* ---- Category Tabs ---- */}
       <div
         ref={tabsRef}
-        className="px-4 flex items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth"
+        style={{ padding: "0 1rem", display: "flex", alignItems: "center", gap: "0.5rem", overflowX: "auto" }}
+        className="no-scrollbar scroll-smooth"
       >
-        {/* 🌟 ALL DISHES TAB BUTTON */}
+        {/* ALL DISHES TAB */}
         <button
           onClick={() => setActiveCategory("all")}
-          className={`px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${
-            activeCategory === "all"
-              ? "bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-600 text-white shadow-lg shadow-purple-500/30 border border-purple-400/40"
-              : "bg-white/5 text-[var(--color-text-secondary)] hover:bg-white/10"
-          }`}
+          style={{
+            padding: "0.5rem 1rem",
+            borderRadius: "20px",
+            fontSize: "0.8rem",
+            fontWeight: 700,
+            whiteSpace: "nowrap",
+            border: activeCategory === "all" ? "1px solid #B8962E" : "1px solid #E5E0D5",
+            background: activeCategory === "all" ? "#B8962E" : "#FFFFFF",
+            color: activeCategory === "all" ? "#FFFFFF" : "#6B6B6B",
+            cursor: "pointer",
+            display: "flex",
+            alignItems: "center",
+            gap: "0.35rem",
+            boxShadow: activeCategory === "all" ? "0 4px 12px rgba(184, 150, 46, 0.25)" : "none",
+          }}
         >
           <span>All</span>
-          <span className="text-xs opacity-80 bg-black/30 px-2 py-0.5 rounded-full">
+          <span style={{ fontSize: "0.7rem", background: activeCategory === "all" ? "rgba(255,255,255,0.25)" : "#F3EDDF", padding: "0.15rem 0.45rem", borderRadius: "10px" }}>
             {totalDishesCount}
           </span>
         </button>
@@ -323,157 +349,171 @@ export default function MenuPage() {
           <button
             key={cat.id}
             onClick={() => setActiveCategory(cat.id)}
-            className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-all cursor-pointer ${
-              activeCategory === cat.id
-                ? "bg-purple-600 text-white shadow-lg shadow-purple-500/25"
-                : "bg-white/5 text-[var(--color-text-secondary)] hover:bg-white/10"
-            }`}
+            style={{
+              padding: "0.5rem 1rem",
+              borderRadius: "20px",
+              fontSize: "0.8rem",
+              fontWeight: 600,
+              whiteSpace: "nowrap",
+              border: activeCategory === cat.id ? "1px solid #B8962E" : "1px solid #E5E0D5",
+              background: activeCategory === cat.id ? "#B8962E" : "#FFFFFF",
+              color: activeCategory === cat.id ? "#FFFFFF" : "#6B6B6B",
+              cursor: "pointer",
+              boxShadow: activeCategory === cat.id ? "0 4px 12px rgba(184, 150, 46, 0.25)" : "none",
+            }}
           >
             {cat.name}
-            <span className="ml-1.5 text-xs opacity-70">({cat.dishes.length})</span>
+            <span style={{ marginLeft: "4px", fontSize: "0.7rem", opacity: 0.8 }}>({cat.dishes.length})</span>
           </button>
         ))}
-
-        {/* ➕ Plus (+) Add Additional Dishes Button */}
-        <button
-          onClick={() => {
-            setSearchQuery("");
-            window.scrollTo({ top: 150, behavior: "smooth" });
-          }}
-          title="Browse Menu & Add Additional Dishes"
-          className="flex-shrink-0 px-3.5 py-2 rounded-full bg-gradient-to-r from-purple-600 to-indigo-600 text-white text-xs font-bold shadow-lg shadow-purple-500/30 hover:scale-105 active:scale-95 transition-all cursor-pointer border border-purple-400/40 flex items-center gap-1.5 whitespace-nowrap"
-        >
-          <Plus size={15} strokeWidth={2.5} />
-          + Add Dishes
-        </button>
       </div>
 
-      {/* ---- Dish Grid with High-Res Images ---- */}
-      <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+      {/* ---- Dish Grid ---- */}
+      <div style={{ padding: "1rem", display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: "1rem" }}>
         <AnimatePresence mode="popLayout">
           {filteredDishes.map((dish, index) => {
             const imageUrl = getDishImageUrl(dish);
             return (
               <motion.div
                 key={dish.id}
-                initial={{ opacity: 0, y: 20 }}
+                initial={{ opacity: 0, y: 15 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.9 }}
-                transition={{ delay: index * 0.05 }}
-                className="glass rounded-2xl overflow-hidden glass-hover transition-all group border border-white/10 shadow-xl"
+                exit={{ opacity: 0, scale: 0.95 }}
+                transition={{ delay: index * 0.04 }}
+                style={{
+                  background: "#FFFFFF",
+                  borderRadius: "16px",
+                  border: "1px solid #E5E0D5",
+                  boxShadow: "0 4px 16px rgba(0,0,0,0.04)",
+                  overflow: "hidden",
+                  display: "flex",
+                  flexDirection: "column",
+                  justifyContent: "space-between",
+                }}
               >
-                {/* Dish High-Res Image Container */}
-                <div className="h-44 bg-slate-900 relative overflow-hidden">
+                {/* Image Container */}
+                <div style={{ height: "180px", position: "relative", overflow: "hidden", background: "#F3EDDF" }}>
                   <img
                     src={imageUrl}
                     alt={dish.name}
-                    onError={(e) => {
-                      e.currentTarget.onerror = null;
-                      const n = (dish.name || "").toLowerCase();
-                      if (n.includes("juice") || n.includes("soda") || n.includes("lassi") || n.includes("coffee")) {
-                        e.currentTarget.src = "https://images.unsplash.com/photo-1613478223719-2ab802602423?w=800&auto=format&fit=crop&q=80";
-                      } else if (n.includes("waffle") || n.includes("jamun") || n.includes("ice cream") || n.includes("kheer")) {
-                        e.currentTarget.src = "https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=800&auto=format&fit=crop&q=80";
-                      } else if (n.includes("burger")) {
-                        e.currentTarget.src = "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=800&auto=format&fit=crop&q=80";
-                      } else if (n.includes("biryani")) {
-                        e.currentTarget.src = "https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?w=800&auto=format&fit=crop&q=80";
-                      } else {
-                        e.currentTarget.src = "https://images.unsplash.com/photo-1588166524941-3bf61a9c41db?w=800&auto=format&fit=crop&q=80";
-                      }
-                    }}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    style={{ width: "100%", height: "100%", objectFit: "cover" }}
                     loading="lazy"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
 
                   {/* Badges */}
-                  <div className="absolute top-3 left-3 flex gap-1.5 z-10">
+                  <div style={{ position: "absolute", top: "10px", left: "10px", display: "flex", gap: "0.35rem", zIndex: 10 }}>
                     <span
-                      className={`w-6 h-6 rounded-full flex items-center justify-center text-xs shadow-md ${
-                        dish.is_veg
-                          ? "bg-emerald-500 text-white"
-                          : "bg-red-500 text-white"
-                      }`}
+                      style={{
+                        width: "24px",
+                        height: "24px",
+                        borderRadius: "50%",
+                        background: dish.is_veg ? "#22C55E" : "#DC2626",
+                        color: "#FFFFFF",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        fontSize: "0.7rem",
+                        boxShadow: "0 2px 6px rgba(0,0,0,0.15)",
+                      }}
                     >
                       {dish.is_veg ? <Leaf size={13} /> : <Flame size={13} />}
                     </span>
-                    {dish.spice_level && dish.spice_level > 3 && (
-                      <span className="px-2 py-0.5 rounded-full bg-red-500/90 text-white text-[10px] font-bold shadow-md">
-                        Spicy
-                      </span>
-                    )}
                   </div>
 
                   {/* Price Tag */}
-                  <div className="absolute bottom-3 right-3 z-10">
-                    <span className="px-3.5 py-1 rounded-full bg-black/75 backdrop-blur-md text-white font-extrabold text-sm border border-white/20 shadow-lg">
-                      Rs. {parseFloat(dish.price).toFixed(0)}
+                  <div style={{ position: "absolute", bottom: "10px", right: "10px", zIndex: 10 }}>
+                    <span
+                      style={{
+                        padding: "0.35rem 0.85rem",
+                        borderRadius: "20px",
+                        background: "rgba(26, 26, 26, 0.85)",
+                        backdropFilter: "blur(6px)",
+                        color: "#FFFFFF",
+                        fontWeight: 800,
+                        fontSize: "0.85rem",
+                        border: "1px solid rgba(255,255,255,0.2)",
+                        boxShadow: "0 4px 10px rgba(0,0,0,0.2)",
+                      }}
+                    >
+                      ₹{parseFloat(dish.price).toFixed(0)}
                     </span>
                   </div>
                 </div>
 
                 {/* Info */}
-                <div className="p-4">
-                  <h3 className="font-bold text-base mb-1 text-white">{dish.name}</h3>
-                  {dish.description && (
-                    <p className="text-xs text-gray-400 line-clamp-2 mb-3">
-                      {dish.description}
-                    </p>
-                  )}
+                <div style={{ padding: "1rem", flex: 1, display: "flex", flexDirection: "column" }}>
+                  <div>
+                    <h3 style={{ fontSize: "1.05rem", fontWeight: 700, color: "#1A1A1A", margin: "0 0 0.35rem" }}>
+                      {dish.name}
+                    </h3>
+                    {dish.description && (
+                      <p style={{ fontSize: "0.75rem", color: "#6B6B6B", margin: "0 0 0.75rem", lineHeight: 1.45 }} className="line-clamp-2">
+                        {dish.description}
+                      </p>
+                    )}
+                  </div>
 
                   {/* Nutrition chips */}
                   {dish.nutrition && (
-                    <div className="flex gap-1.5 mb-3 flex-wrap">
-                      <span className="px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 text-[10px] font-semibold border border-cyan-500/20">
+                    <div style={{ display: "flex", gap: "0.35rem", marginBottom: "0.85rem", flexWrap: "wrap" }}>
+                      <span style={{ fontSize: "0.65rem", fontWeight: 600, color: "#B8962E", background: "rgba(184, 150, 46, 0.1)", padding: "0.15rem 0.5rem", borderRadius: "10px" }}>
                         {dish.nutrition.calories} cal
                       </span>
-                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 text-[10px] font-semibold border border-emerald-500/20">
+                      <span style={{ fontSize: "0.65rem", fontWeight: 600, color: "#15803D", background: "rgba(34, 197, 94, 0.1)", padding: "0.15rem 0.5rem", borderRadius: "10px" }}>
                         P: {dish.nutrition.protein_g}g
-                      </span>
-                      <span className="px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 text-[10px] font-semibold border border-amber-500/20">
-                        C: {dish.nutrition.carbs_g}g
                       </span>
                     </div>
                   )}
 
                   {/* Actions */}
-                  <div className="flex items-center justify-between gap-2 pt-1">
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", paddingTop: "0.5rem", borderTop: "1px solid #EDE8DD", marginTop: "auto" }}>
                     <button
                       onClick={() => setSelected3DDish(dish)}
-                      className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-purple-500/10 border border-purple-500/30 text-purple-300 text-xs font-semibold hover:bg-purple-500/20 transition-all cursor-pointer"
+                      style={{
+                        padding: "0.45rem 0.75rem",
+                        borderRadius: "10px",
+                        border: "1px solid #E5E0D5",
+                        background: "#FDFBF7",
+                        color: "#B8962E",
+                        fontSize: "0.75rem",
+                        fontWeight: 700,
+                        cursor: "pointer",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "0.35rem",
+                      }}
                     >
-                      <Box size={14} />
-                      3D View
+                      <Box size={14} /> 3D View
                     </button>
 
-                    <div className="flex items-center gap-2">
-                      <div className="flex items-center gap-1 text-[11px] text-gray-400 mr-1 font-semibold">
-                        <Clock size={12} className="text-purple-400" />
-                        {dish.base_prep_time_min}m
-                      </div>
-
-                      <button
-                        onClick={(e) => handleAddToCart(dish, e)}
-                        className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1 transition-all cursor-pointer shadow-md ${
-                          addedDishId === dish.id
-                            ? "bg-emerald-500 text-white"
-                            : "bg-purple-600 hover:bg-purple-500 text-white active:scale-95"
-                        }`}
-                      >
-                        {addedDishId === dish.id ? (
-                          <>
-                            <CheckCircle2 size={14} />
-                            Added
-                          </>
-                        ) : (
-                          <>
-                            <Plus size={14} />
-                            Add
-                          </>
-                        )}
-                      </button>
-                    </div>
+                    <button
+                      onClick={(e) => handleAddToCart(dish, e)}
+                      style={{
+                        padding: "0.5rem 1rem",
+                        borderRadius: "10px",
+                        border: "none",
+                        background: addedDishId === dish.id ? "#22C55E" : "linear-gradient(135deg, #B8962E 0%, #967822 100%)",
+                        color: "#FFFFFF",
+                        fontSize: "0.75rem",
+                        fontWeight: 700,
+                        cursor: "pointer",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "0.35rem",
+                        boxShadow: "0 4px 12px rgba(184, 150, 46, 0.25)",
+                        transition: "all 0.15s",
+                      }}
+                    >
+                      {addedDishId === dish.id ? (
+                        <>
+                          <CheckCircle2 size={14} /> Added!
+                        </>
+                      ) : (
+                        <>
+                          <Plus size={14} strokeWidth={2.5} /> Add to Order
+                        </>
+                      )}
+                    </button>
                   </div>
                 </div>
               </motion.div>
@@ -487,6 +527,7 @@ export default function MenuPage() {
         <Dish3DModal
           dish={selected3DDish}
           onClose={() => setSelected3DDish(null)}
+          onAddToCart={(d) => handleAddToCart(d)}
         />
       )}
     </div>

@@ -177,10 +177,10 @@ async def run_e2e_test():
         assert verify_res.status_code == 200, f"Verify cash failed: {verify_res.text}"
         print("  [OK] Manager physically collected & verified Cash (Order marked PAID)")
 
-        # Verify Table is PAID
+        # Verify Table is PAID or in CLEANING turnover
         fp_res = await client.get("/api/v1/admin/crowd/floor-plan", headers=headers)
         t4 = next(t for t in fp_res.json()["tables"] if t["id"] == 4)
-        assert t4["status"] in ["EMPTY", "PAID"]
+        assert t4["status"] in ["EMPTY", "PAID", "CLEANING"]
         print(f"  [OK] Floor Plan Status: Table 4 is {t4['status']}\n")
 
         # 11. Customer 5-Star Review

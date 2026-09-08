@@ -26,38 +26,6 @@ interface ModelViewerARProps {
   onAddToCart: (dish: DishResponse) => void;
 }
 
-// Extend JSX IntrinsicElements to support <model-viewer> custom element in TypeScript
-declare global {
-  namespace JSX {
-    interface IntrinsicElements {
-      "model-viewer": React.DetailedHTMLProps<
-        React.HTMLAttributes<HTMLElement> & {
-          src?: string;
-          ios_src?: string;
-          alt?: string;
-          ar?: boolean;
-          "ar-modes"?: string;
-          "ar-scale"?: string;
-          "ar-placement"?: string;
-          "quick-look-browsers"?: string;
-          "camera-controls"?: boolean;
-          "touch-action"?: string;
-          "auto-rotate"?: boolean;
-          "shadow-intensity"?: string;
-          "shadow-softness"?: string;
-          "exposure"?: string;
-          "environment-image"?: string;
-          "poster"?: string;
-          "loading"?: string;
-          "reveal"?: string;
-          ref?: React.Ref<HTMLElement>;
-        },
-        HTMLElement
-      >;
-    }
-  }
-}
-
 /**
  * Detect if current hostname is a private/local IP or localhost.
  * SceneViewer (native Android app) cannot fetch from these addresses.
@@ -157,9 +125,9 @@ export default function ModelViewerAR({ dish, onClose, onAddToCart }: ModelViewe
   const onPrivateNet = isPrivateNetwork();
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950 flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-black flex flex-col overflow-hidden">
       {/* Background Gradient */}
-      <div className="absolute inset-0 z-0 bg-gradient-to-b from-slate-950 via-purple-950/30 to-slate-950 pointer-events-none" />
+      <div className="absolute inset-0 z-0 bg-gradient-to-b from-black via-black/80 to-black pointer-events-none" />
 
       {/* Header Bar with Dual Mode Selector Tabs (Matching Reference Video) */}
       <div className="relative z-30 p-4 flex items-center justify-between bg-gradient-to-b from-black/95 via-black/80 to-transparent">

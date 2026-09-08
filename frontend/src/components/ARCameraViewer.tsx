@@ -11,7 +11,7 @@ import { X, Camera, ZoomIn, ZoomOut, Check, Sparkles } from "lucide-react";
 import * as THREE from "three";
 import type { DishResponse } from "../lib/types";
 import { createVolumetricFoodModel } from "./VolumetricFoodFactory";
-import { getDishIngredientPins, create3DPinAssembly } from "./ARCalloutSystem";
+import { getDishIngredientPins, create3DPinAssembly, type ProjectedScreenPin, projectPinToScreen } from "./ARCalloutSystem";
 import { loadGLBFoodModel } from "./GLTFModelLoader";
 
 
@@ -688,7 +688,7 @@ export default function ARCameraViewer({ dish, onClose, onAddToCart }: ARCameraV
                   }}
                 >
                   <div
-                    className="px-3 py-1.5 rounded-xl bg-slate-950/90 backdrop-blur-md border text-xs font-semibold flex items-center gap-2 shadow-2xl"
+                    className="px-3 py-1.5 rounded-xl bg-black/90 backdrop-blur-md border text-xs font-semibold flex items-center gap-2 shadow-2xl"
                     style={{ borderColor: item.pin.colorHex || "#f59e0b", color: item.pin.colorHex || "#f59e0b" }}
                   >
                     <span className="text-base">{item.pin.icon}</span>

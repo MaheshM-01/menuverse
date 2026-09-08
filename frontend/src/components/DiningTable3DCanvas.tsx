@@ -511,7 +511,7 @@ export default function DiningTable3DCanvas() {
       sceneRef.current.background = new THREE.Color("#110a05");
     } else if (lightingMood === "cyberpunk") {
       spotLightRef.current.color.setHex(0x06b6d4);
-      spotLightRef.intensity = 3.5;
+      if (spotLightRef.current) spotLightRef.current.intensity = 3.5;
       sceneRef.current.background = new THREE.Color("#050b14");
     }
   }, [lightingMood]);
@@ -677,7 +677,7 @@ export default function DiningTable3DCanvas() {
 
       {/* 3. Dish Swap Selection Modal Drawer */}
       {swapModalOpen && (
-        <div className="p-4 bg-slate-900/95 border-t border-purple-500/30 space-y-3 animate-in slide-in-from-bottom">
+        <div className="p-4 bg-black/95 border-t border-purple-500/30 space-y-3 animate-in slide-in-from-bottom">
           <div className="flex justify-between items-center">
             <h4 className="text-xs font-bold text-white flex items-center gap-2">
               <Sparkles size={14} className="text-amber-400" />

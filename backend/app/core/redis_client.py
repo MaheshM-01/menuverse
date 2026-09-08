@@ -1,9 +1,11 @@
 """
-Resilient Redis Client — Auto-falls back to In-Memory Key-Value & PubSub
+Resilient Redis Client — Auto-falls back to In-Memory Key-Value, ZSET, Streams & PubSub
 if Redis server is not running on localhost.
+Supports KOT Phase 2 Priority Queues and Event Streams.
 """
 
 import asyncio
+import json
 import logging
 import time
 from collections import defaultdict
@@ -46,134 +48,236 @@ class InMemoryPubSub:
 
 
 class InMemoryRedis:
-    """Zero-dependency In-Memory Redis Emulator with PubSub & TTL support."""
+    """
+    In-memory replacement for Redis with Strings, Hashes, ZSETs, Streams, and PubSub.
+    """
 
     def __init__(self):
-        self._kv: dict[str, str] = {}
-        self._hash: dict[str, dict[str, str]] = defaultdict(dict)
+        self._store: dict[str, Any] = {}
         self._expires: dict[str, float] = {}
         self._subscribers: dict[str, set[InMemoryPubSub]] = defaultdict(set)
-        logger.info("⚡ In-Memory Redis Emulator initialized (Local Fallback)")
+        self._hashes: dict[str, dict[str, str]] = defaultdict(dict)
+        # ZSET: key -> dict[member_str, float_score]
+        self._zsets: dict[str, dict[str, float]] = defaultdict(dict)
+        # Streams: key -> list[tuple[id, dict]]
+        self._streams: dict[str, list[tuple[str, dict]]] = defaultdict(list)
+        self._stream_seq = 0
 
     def _check_expired(self, key: str) -> bool:
-        if key in self._expires:
-            if time.time() > self._expires[key]:
-                self._kv.pop(key, None)
-                self._hash.pop(key, None)
-                self._expires.pop(key, None)
-                return True
+        if key in self._expires and time.time() > self._expires[key]:
+            self.delete(key)
+            return True
         return False
 
     async def get(self, key: str) -> str | None:
         if self._check_expired(key):
             return None
-        return self._kv.get(key)
+        return self._store.get(key)
 
     async def set(self, key: str, value: Any, ex: int | None = None) -> bool:
-        self._kv[key] = str(value)
+        self._store[key] = str(value)
         if ex:
             self._expires[key] = time.time() + ex
         elif key in self._expires:
-            self._expires.pop(key, None)
+            del self._expires[key]
         return True
+
+    async def setex(self, key: str, time_sec: int, value: Any) -> bool:
+        return await self.set(key, value, ex=time_sec)
 
     async def delete(self, *keys: str) -> int:
         count = 0
         for k in keys:
-            if k in self._kv:
-                del self._kv[k]
+            if k in self._store:
+                del self._store[k]
                 count += 1
-            if k in self._hash:
-                del self._hash[k]
+            if k in self._expires:
+                del self._expires[k]
+            if k in self._hashes:
+                del self._hashes[k]
                 count += 1
-            self._expires.pop(k, None)
+            if k in self._zsets:
+                del self._zsets[k]
+                count += 1
+            if k in self._streams:
+                del self._streams[k]
+                count += 1
         return count
 
     async def incr(self, key: str) -> int:
         self._check_expired(key)
-        curr = int(self._kv.get(key, 0)) + 1
-        self._kv[key] = str(curr)
-        return curr
+        val = int(self._store.get(key, 0)) + 1
+        self._store[key] = str(val)
+        return val
 
     async def decr(self, key: str) -> int:
         self._check_expired(key)
-        curr = max(0, int(self._kv.get(key, 0)) - 1)
-        self._kv[key] = str(curr)
-        return curr
+        val = int(self._store.get(key, 0)) - 1
+        self._store[key] = str(val)
+        return val
 
-    async def hset(self, name: str, mapping: dict | None = None, **kwargs) -> int:
-        self._check_expired(name)
-        data = mapping or kwargs or {}
-        for k, v in data.items():
-            self._hash[name][k] = str(v)
-        return len(data)
+    async def hset(self, name: str, key: str | None = None, value: str | None = None, mapping: dict | None = None) -> int:
+        count = 0
+        h = self._hashes[name]
+        if mapping:
+            for k, v in mapping.items():
+                h[str(k)] = str(v)
+                count += 1
+        elif key is not None and value is not None:
+            h[str(key)] = str(value)
+            count = 1
+        return count
 
     async def hget(self, name: str, key: str) -> str | None:
-        if self._check_expired(name):
-            return None
-        return self._hash.get(name, {}).get(key)
+        return self._hashes.get(name, {}).get(str(key))
 
     async def hgetall(self, name: str) -> dict[str, str]:
-        if self._check_expired(name):
-            return {}
-        return dict(self._hash.get(name, {}))
+        return dict(self._hashes.get(name, {}))
 
-    async def expire(self, name: str, time_sec: int) -> bool:
-        self._expires[name] = time.time() + time_sec
-        return True
+    async def expire(self, key: str, seconds: int) -> bool:
+        if key in self._store or key in self._hashes or key in self._zsets or key in self._streams:
+            self._expires[key] = time.time() + seconds
+            return True
+        return False
 
-    async def publish(self, channel: str, message: str) -> int:
-        subs = list(self._subscribers.get(channel, []))
-        for sub in subs:
-            await sub.queue.put({"type": "message", "channel": channel, "data": message})
-        return len(subs)
+    # --- ZSET Methods (KOT Priority Queues) ---
+    async def zadd(self, name: str, mapping: dict[str, float], gt: bool = False) -> int:
+        """Add members to sorted set. Supports gt (greater-than) priority upgrade."""
+        z = self._zsets[name]
+        added = 0
+        for member, score in mapping.items():
+            mem_str = str(member)
+            sc = float(score)
+            if gt and mem_str in z:
+                if sc > z[mem_str]:
+                    z[mem_str] = sc
+                    added += 1
+            else:
+                z[mem_str] = sc
+                added += 1
+        return added
+
+    async def zrange(self, name: str, start: int = 0, end: int = -1, withscores: bool = False, desc: bool = False) -> list:
+        z = self._zsets.get(name, {})
+        sorted_items = sorted(z.items(), key=lambda item: item[1], reverse=desc)
+        if end == -1 or end >= len(sorted_items):
+            slice_items = sorted_items[start:]
+        else:
+            slice_items = sorted_items[start:end + 1]
+
+        if withscores:
+            return slice_items
+        return [item[0] for item in slice_items]
+
+    async def zrevrange(self, name: str, start: int = 0, end: int = -1, withscores: bool = False) -> list:
+        return await self.zrange(name, start=start, end=end, withscores=withscores, desc=True)
+
+    async def zcard(self, name: str) -> int:
+        return len(self._zsets.get(name, {}))
+
+    async def zrem(self, name: str, *members: str) -> int:
+        z = self._zsets.get(name, {})
+        removed = 0
+        for m in members:
+            if str(m) in z:
+                del z[str(m)]
+                removed += 1
+        return removed
+
+    # --- Stream Methods (KOT Event Bus) ---
+    async def xadd(self, name: str, fields: dict[str, Any], maxlen: int | None = None) -> str:
+        self._stream_seq += 1
+        entry_id = f"{int(time.time() * 1000)}-{self._stream_seq}"
+        stream = self._streams[name]
+        stream.append((entry_id, {str(k): str(v) for k, v in fields.items()}))
+        if maxlen and len(stream) > maxlen:
+            self._streams[name] = stream[-maxlen:]
+        return entry_id
+
+    async def xlen(self, name: str) -> int:
+        return len(self._streams.get(name, []))
+
+    async def xrange(self, name: str, min: str = "-", max: str = "+", count: int | None = None) -> list:
+        stream = self._streams.get(name, [])
+        items = stream
+        if count is not None:
+            items = items[:count]
+        return items
+
+    async def publish(self, channel: str, message: Any) -> int:
+        subscribers = list(self._subscribers.get(channel, []))
+        msg_payload = {
+            "type": "message",
+            "channel": channel,
+            "data": message if isinstance(message, str) else json.dumps(message),
+        }
+        for sub in subscribers:
+            await sub.queue.put(msg_payload)
+        return len(subscribers)
 
     def pubsub(self) -> InMemoryPubSub:
         return InMemoryPubSub(self)
 
     async def close(self):
-        self._kv.clear()
-        self._hash.clear()
+        self._store.clear()
         self._expires.clear()
-        self._subscribers.clear()
+        self._hashes.clear()
+        self._zsets.clear()
+        self._streams.clear()
 
 
-# Global Singleton Client
-_active_redis: Any = None
-_in_memory_instance = InMemoryRedis()
+# ---------------------------------------------------------------------------
+# KOT Key Pattern Helpers
+# ---------------------------------------------------------------------------
+def get_station_ticket_zset_key(tenant_id: Any, station_id: Any) -> str:
+    return f"kot:{tenant_id}:station:{station_id}:tickets"
+
+def get_station_queue_depth_key(tenant_id: Any, station_id: Any) -> str:
+    return f"kot:{tenant_id}:station:{station_id}:queue_depth"
+
+def get_kot_stream_key(tenant_id: Any) -> str:
+    return f"kot:events:{tenant_id}"
+
+def get_86_list_key(tenant_id: Any) -> str:
+    return f"menu:{tenant_id}:availability"
+
+def get_printer_health_key(tenant_id: Any, station_id: Any) -> str:
+    return f"printer:{tenant_id}:station:{station_id}:health"
+
+def get_debounce_key(chef_id: Any, ticket_id: Any) -> str:
+    return f"debounce:chef:{chef_id}:ticket:{ticket_id}"
+
+
+_client_instance: Any = None
 
 
 async def get_redis_client() -> Any:
-    """
-    Return active Redis client. Tries real Redis first,
-    gracefully falls back to InMemoryRedis if unavailable.
-    """
-    global _active_redis
-    if _active_redis is not None:
-        return _active_redis
+    global _client_instance
+    if _client_instance is not None:
+        return _client_instance
 
     try:
         real_client = aioredis.from_url(
             settings.REDIS_URL,
             decode_responses=True,
-            socket_connect_timeout=0.5,
+            socket_timeout=1.0,
+            socket_connect_timeout=1.0,
         )
-        # Test ping with short timeout
-        await asyncio.wait_for(real_client.ping(), timeout=0.5)
-        _active_redis = real_client
-        logger.info("Connected to Real Redis server at %s", settings.REDIS_URL)
-        return _active_redis
-    except Exception:
-        logger.info("Redis server offline. Using ultra-fast In-Memory Redis fallback.")
-        _active_redis = _in_memory_instance
-        return _active_redis
+        await real_client.ping()
+        logger.info("Connected to Redis server at %s", settings.REDIS_URL)
+        _client_instance = real_client
+        return _client_instance
+    except Exception as exc:
+        logger.warning(
+            "Could not connect to Redis (%s). Falling back to InMemoryRedis with ZSET & Streams.",
+            exc,
+        )
+        _client_instance = InMemoryRedis()
+        return _client_instance
 
 
 async def close_redis_client():
-    global _active_redis
-    if _active_redis is not None:
-        try:
-            await _active_redis.close()
-        except Exception:
-            pass
-        _active_redis = None
+    global _client_instance
+    if _client_instance:
+        await _client_instance.close()
+        _client_instance = None

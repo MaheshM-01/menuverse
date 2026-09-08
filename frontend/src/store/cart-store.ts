@@ -11,6 +11,7 @@ export interface CartItem {
   price: number;
   quantity: number;
   special_notes?: string;
+  notes?: string;
   is_veg: boolean;
 }
 

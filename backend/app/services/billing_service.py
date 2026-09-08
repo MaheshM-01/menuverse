@@ -24,6 +24,7 @@ from app.db.models import (
     Order,
     OrderItem,
     Tenant,
+    InvoiceCounter,
 )
 
 
@@ -225,14 +226,20 @@ class InvoiceService:
             service_charge_pct=tenant.service_charge_pct,
         )
 
-        # Generate invoice number
-        count_result = await db.execute(
-            select(func.count(GuestInvoice.id)).where(
-                GuestInvoice.tenant_id == tenant.id
-            )
+        # Generate thread-safe sequential invoice number with row lock
+        counter_res = await db.execute(
+            select(InvoiceCounter)
+            .where(InvoiceCounter.tenant_id == tenant.id)
+            .with_for_update()
         )
-        count = count_result.scalar() or 0
-        invoice_number = f"INV-{tenant.slug.upper()[:6]}-{count + 1:06d}"
+        counter = counter_res.scalar_one_or_none()
+        if counter is None:
+            counter = InvoiceCounter(tenant_id=tenant.id, last_number=0)
+            db.add(counter)
+            await db.flush()
+
+        counter.last_number += 1
+        invoice_number = f"INV-{tenant.slug.upper()[:6]}-{counter.last_number:06d}"
 
         invoice = GuestInvoice(
             tenant_id=tenant.id,
@@ -248,6 +255,48 @@ class InvoiceService:
         )
         db.add(invoice)
         await db.flush()
+
+        # Automatic Hardware Receipt Print Job Dispatch
+        try:
+            from app.services.print_service import print_job_manager
+            from app.api.v1.print_gateway import print_hub
+
+            receipt_data = {
+                "restaurant_name": tenant.name,
+                "address": tenant.address or "",
+                "phone": getattr(tenant, "phone", "") or "",
+                "gstin": getattr(tenant, "gstin", "") or "",
+                "invoice_number": invoice.invoice_number,
+                "table_number": f"Table {order.table_number}" if order.table_number else "Takeaway",
+                "payment_mode": getattr(order, "payment_method", "CASH") or "CASH",
+                "subtotal": float(invoice.subtotal),
+                "cgst": float(invoice.food_cgst),
+                "sgst": float(invoice.food_sgst),
+                "grand_total": float(invoice.total_amount),
+                "items": [
+                    {
+                        "name": item.dish.name if item.dish else "Item",
+                        "quantity": item.quantity,
+                        "rate": float(item.unit_price),
+                        "amount": float(item.subtotal),
+                    }
+                    for item in order.items
+                ],
+            }
+            open_drawer = (getattr(order, "payment_method", "CASH") or "CASH").upper() == "CASH"
+            print_job = await print_job_manager.create_print_job(
+                db=db,
+                tenant_id=tenant.id,
+                job_type="RECEIPT",
+                template_name="RECEIPT",
+                printer_alias="cashier-1",
+                payload_data=receipt_data,
+                open_drawer=open_drawer,
+            )
+            await print_hub.dispatch_job(tenant.id, print_job)
+        except Exception:
+            pass
+
         return invoice
 
     @staticmethod

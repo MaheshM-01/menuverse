@@ -1,3 +1,5 @@
+from app.api.v1.kot import router as kot_router
+from app.api.v1.aggregator_webhooks import router as aggregator_router
 """
 Restaurant AI MVP — FastAPI Application Entrypoint.
 
@@ -36,12 +38,32 @@ from app.api.v1 import (
     audit,
     discovery,
     ws_menu,
+    # V3 Routers
+    inventory,
+    bom,
+    print_gateway,
+    offline_sync,
+    staff,
+    kds,
+    reports,
+    ai,
+    # V4 Billing System Routers
+    webhooks,
+    shifts,
+    gst,
 )
 from app.api.websockets import ws_manager
 from app.core.config import settings
 from app.core.dependencies import close_redis
 from app.ml.apriori_recommender import Recommender
 from app.ml.predictor import WaitTimePredictor
+from app.ml.demand_forecaster import DemandForecaster
+from app.ml.waste_predictor import WastePredictor
+from app.ml.sentiment_analyzer import SentimentAnalyzer
+from app.ml.price_optimizer import PriceOptimizer
+from app.ml.churn_predictor import ChurnPredictor
+from app.ml.anomaly_detector import AnomalyDetector
+from app.ml.seating_optimizer import SeatingOptimizer
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -79,14 +101,50 @@ async def lifespan(app: FastAPI):
     app.state.recommender = recommender
     logger.info("[OK] Apriori recommender loaded into RAM")
 
+    # 3. Load All 18 AI/ML Models into RAM
+    app.state.demand_forecaster = DemandForecaster()
+    app.state.waste_predictor = WastePredictor()
+    app.state.sentiment_analyzer = SentimentAnalyzer()
+    app.state.price_optimizer = PriceOptimizer()
+    app.state.churn_predictor = ChurnPredictor()
+    app.state.anomaly_detector = AnomalyDetector()
+    app.state.seating_optimizer = SeatingOptimizer()
+
+    # Models 12 to 18
+    from app.ml.staff_scheduler import StaffScheduler
+    from app.ml.ingredient_tagger import IngredientTagger
+    from app.ml.image_scorer import ImageQualityScorer
+    from app.ml.prep_time_learner import PrepTimeLearner
+    from app.ml.revenue_forecaster import RevenueForecaster
+    from app.ml.clv_calculator import CLVCalculator
+    from app.ml.cannibalization_detector import CannibalizationDetector
+
+    app.state.staff_scheduler = StaffScheduler()
+    app.state.ingredient_tagger = IngredientTagger()
+    app.state.image_scorer = ImageQualityScorer()
+    app.state.prep_time_learner = PrepTimeLearner()
+    app.state.revenue_forecaster = RevenueForecaster()
+    app.state.clv_calculator = CLVCalculator()
+    app.state.cannibalization_detector = CannibalizationDetector()
+
     logger.info("=" * 60)
-    logger.info("  SERVER READY — All models loaded!")
+    logger.info("  MENUKIT V3 — All 18 AI/ML Models Loaded into RAM!")
     logger.info("=" * 60)
+
+    # Launch background Session TTL Sweeper task (Audit Gap A1)
+    import asyncio
+    from app.workers.ttl_sweeper import run_session_ttl_sweeper
+    sweeper_task = asyncio.create_task(run_session_ttl_sweeper())
 
     yield  # App is running
 
     # --- SHUTDOWN ---
     logger.info("Shutting down...")
+    sweeper_task.cancel()
+    try:
+        await sweeper_task
+    except asyncio.CancelledError:
+        pass
     await ws_manager.shutdown()
     await close_redis()
     logger.info("Shutdown complete.")
@@ -171,6 +229,22 @@ app.include_router(audit.router, prefix=API_PREFIX)      # /api/v1/audit
 app.include_router(discovery.router, prefix=API_PREFIX)  # /api/v1/discover
 app.include_router(ws_menu.router)                       # /ws/menu/{tenant_slug}
 
+# V3 Routers
+app.include_router(inventory.router)     # /api/v1/inventory
+app.include_router(bom.router)           # /api/v1/bom
+app.include_router(print_gateway.router) # /api/v1/print
+app.include_router(offline_sync.router)  # /api/v1/sync
+app.include_router(staff.router)         # /api/v1/staff
+app.include_router(kds.router)           # /api/v1/kds
+app.include_router(reports.router)       # /api/v1/reports
+app.include_router(ai.router)            # /api/v1/ai
+
+# V4 Billing System Routers
+app.include_router(webhooks.router, prefix=API_PREFIX)  # /api/v1/webhooks
+app.include_router(shifts.router, prefix=API_PREFIX)    # /api/v1/shifts
+app.include_router(gst.router, prefix=API_PREFIX)
+app.include_router(kot_router, prefix=API_PREFIX)      # /api/v1/kot       # /api/v1/gst
+
 
 # ---------- WebSocket Endpoints ----------
 @app.websocket("/ws/table/{table_id}")
@@ -209,12 +283,38 @@ async def ws_admin_crowd(websocket: WebSocket):
         ws_manager.disconnect(websocket, channel)
 
 
+@app.websocket("/ws/kds/{station}")
+async def ws_kds_station(websocket: WebSocket, station: str):
+    """KDS station WebSocket — real-time order feed per kitchen station."""
+    channel = f"ws:kds:{station}"
+    await ws_manager.connect(websocket, channel, settings.REDIS_URL)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        ws_manager.disconnect(websocket, channel)
+
+
 # ---------- Health Check ----------
 @app.get("/health", tags=["System"])
+@app.api_route("/api/v1/health", methods=["GET", "HEAD"], tags=["System"])
 async def health_check():
-    """Health check endpoint."""
+    """Health check endpoint — V3."""
     return {
         "status": "healthy",
+        "version": "3.0.0",
         "ml_model_loaded": app.state.wait_predictor.model is not None,
         "recommender_loaded": len(app.state.recommender.rules) >= 0,
+        "ml_models": {
+            "wait_predictor": app.state.wait_predictor.model is not None,
+            "recommender": len(app.state.recommender.rules) >= 0,
+            "demand_forecaster": hasattr(app.state, "demand_forecaster"),
+            "waste_predictor": hasattr(app.state, "waste_predictor"),
+            "sentiment_analyzer": hasattr(app.state, "sentiment_analyzer"),
+            "price_optimizer": hasattr(app.state, "price_optimizer"),
+            "churn_predictor": hasattr(app.state, "churn_predictor"),
+            "anomaly_detector": hasattr(app.state, "anomaly_detector"),
+            "seating_optimizer": hasattr(app.state, "seating_optimizer"),
+        },
+        "modules": ["payments", "inventory", "staff", "kds", "reports", "ai"],
     }

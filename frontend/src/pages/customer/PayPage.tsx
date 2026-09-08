@@ -1,11 +1,4 @@
-/**
- * Screen 7: Payment — Before OR After Food
- * - Bill summary with tax breakdown
- * - Two paths: Online (Stripe mock) and Cash at Table
- * - Both paths end at Review modal via WebSocket
- */
-
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
@@ -15,35 +8,65 @@ import {
   Loader2,
   ArrowRight,
   Receipt,
-  Shield,
+  ShieldCheck,
+  QrCode,
+  Smartphone,
 } from "lucide-react";
 import { useSessionStore } from "../../store/session-store";
 import { useOrderStore } from "../../store/order-store";
 import { useWebSocket } from "../../lib/websocket";
-import { paymentApi } from "../../lib/api";
+import { paymentApi, customerApi } from "../../lib/api";
 import type { WSEvent } from "../../lib/types";
 
 type PaymentState = "select" | "processing" | "waiting_cash" | "success";
 
 export default function PayPage() {
   const navigate = useNavigate();
-  const { customer_id, table_id, active_order_id } = useSessionStore();
+  const { customer_id, session_token, table_id, active_order_id, tenant_slug } = useSessionStore();
   const { total_amount, markPaid } = useOrderStore();
 
   const [payState, setPayState] = useState<PaymentState>("select");
   const [error, setError] = useState("");
+  const [billData, setBillData] = useState<{ subtotal: number; tax: number; total: number } | null>(null);
 
-  // WebSocket for payment confirmation
+  // Fetch session-isolated bill from backend
+  useEffect(() => {
+    if (session_token) {
+      customerApi
+        .getBill(session_token)
+        .then((data: any) => {
+          if (data && typeof data.total === "number") {
+            setBillData({
+              subtotal: data.subtotal,
+              tax: data.tax,
+              total: data.total,
+            });
+          }
+        })
+        .catch(() => {});
+    }
+  }, [session_token]);
+
+  // Load Razorpay Checkout SDK dynamically
+  useEffect(() => {
+    if (typeof document !== "undefined" && !document.getElementById("razorpay-sdk")) {
+      const script = document.createElement("script");
+      script.id = "razorpay-sdk";
+      script.src = "https://checkout.razorpay.com/v1/checkout.js";
+      script.async = true;
+      document.body.appendChild(script);
+    }
+  }, []);
+
   const handleWSMessage = useCallback(
     (event: WSEvent) => {
       if (event.event === "payment_verified" && event.status === "PAID") {
         setPayState("success");
         markPaid();
-        // Auto-redirect to review after 2s
-        setTimeout(() => navigate("/customer/review"), 2000);
+        setTimeout(() => navigate(tenant_slug ? `/r/${tenant_slug}/review` : "/discover"), 2000);
       }
     },
-    [markPaid, navigate]
+    [markPaid, navigate, tenant_slug]
   );
 
   useWebSocket({
@@ -52,16 +75,68 @@ export default function PayPage() {
     enabled: !!table_id,
   });
 
-  const handleOnlinePayment = async () => {
+  const handleOnlinePayment = async (method: "UPI" | "CARD" = "UPI") => {
     if (!active_order_id) return;
     setPayState("processing");
     setError("");
 
     try {
-      await paymentApi.createIntent({ order_id: active_order_id });
+      // 1. Create Payment Intent from Backend Gateway
+      const intent = await paymentApi.createIntent({
+        order_id: active_order_id,
+        customer_id: customer_id || undefined,
+        payment_method: method,
+      });
+
+      // 2. Launch Native Razorpay Modal if available
+      const rzpKey = intent.key_id;
+      if (typeof window !== "undefined" && rzpKey && (window as any).Razorpay) {
+        const options = {
+          key: rzpKey,
+          amount: Math.round(intent.amount * 100),
+          currency: intent.currency || "INR",
+          name: "L'Architecture Luxury Dining",
+          description: `Table ${table_id || "Direct"} - Order #${active_order_id.slice(0, 8)}`,
+          order_id: intent.gateway_order_id,
+          theme: { color: "#B8962E" },
+          handler: async function (response: any) {
+            try {
+              // 3. Verify Payment Signature
+              await paymentApi.verifyOnline({
+                payment_id: intent.payment_id,
+                gateway_payment_id: response.razorpay_payment_id,
+                gateway_signature: response.razorpay_signature,
+                gateway_order_id: response.razorpay_order_id || intent.gateway_order_id,
+              });
+              setPayState("success");
+              markPaid();
+              setTimeout(() => navigate(tenant_slug ? `/r/${tenant_slug}/review` : "/discover"), 2000);
+            } catch (vErr: unknown) {
+              const msg = vErr instanceof Error ? vErr.message : "Payment verification failed";
+              setError(msg);
+              setPayState("select");
+            }
+          },
+          modal: {
+            ondismiss: function () {
+              setPayState("select");
+            },
+          },
+        };
+        const rzp = new (window as any).Razorpay(options);
+        rzp.open();
+        return;
+      }
+
+      // 3. Fallback / Test Auto-Verification (e.g. dev environment without mock browser popup)
+      await paymentApi.verifyOnline({
+        payment_id: intent.payment_id,
+        gateway_payment_id: `pay_test_${Date.now()}`,
+        gateway_signature: "mock_signature_valid",
+      });
       setPayState("success");
       markPaid();
-      setTimeout(() => navigate("/customer/review"), 2000);
+      setTimeout(() => navigate(tenant_slug ? `/r/${tenant_slug}/review` : "/discover"), 2000);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Payment failed";
       setError(message);
@@ -87,185 +162,202 @@ export default function PayPage() {
     }
   };
 
-  const tax = total_amount * 0.05;
-  const grandTotal = total_amount + tax;
+  const subtotal = billData ? billData.subtotal : total_amount;
+  const tax = billData ? billData.tax : subtotal * 0.05;
+  const grandTotal = billData ? billData.total : subtotal + tax;
 
-  // Success state
   if (payState === "success") {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] p-4">
-        <motion.div
-          initial={{ scale: 0 }}
-          animate={{ scale: 1 }}
-          transition={{ type: "spring", stiffness: 200 }}
-          className="text-center"
-        >
-          <motion.div
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            transition={{ delay: 0.2, type: "spring" }}
-            className="w-20 h-20 rounded-full bg-emerald-500/20 flex items-center justify-center mx-auto mb-4"
-          >
-            <CheckCircle2 size={48} className="text-emerald-400" />
-          </motion.div>
-          <h2 className="text-2xl font-bold mb-2">Payment Successful!</h2>
-          <p className="text-[var(--color-text-secondary)]">
-            Redirecting to review...
+      <div style={{ padding: "3rem 1.5rem", textAlign: "center", fontFamily: "'Inter', sans-serif" }}>
+        <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 200 }}>
+          <div style={{ width: "80px", height: "80px", borderRadius: "50%", background: "rgba(34, 197, 94, 0.12)", color: "#22C55E", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 1.25rem" }}>
+            <CheckCircle2 size={48} />
+          </div>
+          <h2 style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: "1.6rem", fontWeight: 700, color: "#1A1A1A", margin: "0 0 0.5rem" }}>
+            Payment Successful!
+          </h2>
+          <p style={{ fontSize: "0.85rem", color: "#6B6B6B" }}>
+            Redirecting to guest feedback review...
           </p>
         </motion.div>
       </div>
     );
   }
 
-  // Waiting for cash verification
   if (payState === "waiting_cash") {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] p-4">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="text-center glass rounded-2xl p-8 max-w-sm mx-auto"
-        >
-          <motion.div
-            animate={{ scale: [1, 1.1, 1] }}
-            transition={{ duration: 2, repeat: Infinity }}
-            className="w-16 h-16 rounded-full bg-amber-500/20 flex items-center justify-center mx-auto mb-4"
-          >
-            <Banknote size={32} className="text-amber-400" />
-          </motion.div>
-          <h2 className="text-xl font-bold mb-2">Waiting for Verification</h2>
-          <p className="text-[var(--color-text-secondary)] text-sm mb-4">
-            The manager has been notified. Please hand over{" "}
-            <strong className="text-emerald-400">
-              Rs. {grandTotal.toFixed(0)}
-            </strong>{" "}
-            cash to the staff.
+      <div style={{ padding: "3rem 1.5rem", textAlign: "center", fontFamily: "'Inter', sans-serif" }}>
+        <div style={{ background: "#FFFFFF", borderRadius: "20px", border: "1px solid #E5E0D5", padding: "2rem", maxWidth: "420px", margin: "0 auto", boxShadow: "0 10px 30px rgba(0,0,0,0.04)" }}>
+          <div style={{ width: "64px", height: "64px", borderRadius: "50%", background: "rgba(184, 150, 46, 0.15)", color: "#B8962E", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 1.25rem" }}>
+            <Banknote size={32} />
+          </div>
+          <h2 style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: "1.3rem", fontWeight: 700, color: "#1A1A1A", margin: "0 0 0.5rem" }}>
+            Waiting for Cash Verification
+          </h2>
+          <p style={{ fontSize: "0.85rem", color: "#6B6B6B", marginBottom: "1.25rem", lineHeight: 1.5 }}>
+            Staff notified. Please hand over <strong style={{ color: "#B8962E" }}>₹{grandTotal.toFixed(0)}</strong> to your server.
           </p>
-          <motion.div
-            animate={{ opacity: [0.3, 1, 0.3] }}
-            transition={{ duration: 1.5, repeat: Infinity }}
-            className="flex items-center justify-center gap-2 text-sm text-amber-400"
-          >
-            <Loader2 size={16} className="animate-spin" />
-            Awaiting confirmation...
-          </motion.div>
-        </motion.div>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "0.5rem", color: "#B8962E", fontWeight: 600, fontSize: "0.85rem" }}>
+            <Loader2 size={18} className="animate-spin" /> Awaiting staff confirmation...
+          </div>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="p-4 space-y-4">
-      {/* ---- Bill Summary ---- */}
-      <div className="glass rounded-2xl p-5">
-        <div className="flex items-center gap-2 mb-4">
-          <Receipt size={18} className="text-purple-400" />
-          <h2 className="text-lg font-bold">Bill Summary</h2>
+    <div style={{ padding: "1.25rem", paddingBottom: "6rem", display: "flex", flexDirection: "column", gap: "1.25rem", fontFamily: "'Inter', sans-serif" }}>
+      {/* Bill Summary */}
+      <div style={{ background: "#FFFFFF", borderRadius: "18px", border: "1px solid #E5E0D5", padding: "1.25rem", boxShadow: "0 4px 16px rgba(0,0,0,0.03)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "1rem" }}>
+          <Receipt size={20} color="#B8962E" />
+          <h2 style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: "1.2rem", fontWeight: 700, color: "#1A1A1A", margin: 0 }}>
+            Bill Summary
+          </h2>
         </div>
 
-        <div className="space-y-3">
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-[var(--color-text-secondary)]">Subtotal</span>
-            <span>Rs. {total_amount.toFixed(0)}</span>
+        <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", color: "#6B6B6B" }}>
+            <span>Subtotal</span>
+            <span>₹{total_amount.toFixed(0)}</span>
           </div>
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-[var(--color-text-secondary)]">
-              GST (5%)
-            </span>
-            <span>Rs. {tax.toFixed(0)}</span>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", color: "#6B6B6B" }}>
+            <span>GST & Tax (5%)</span>
+            <span>₹{tax.toFixed(0)}</span>
           </div>
-          <div className="border-t border-white/10 pt-3 flex items-center justify-between">
-            <span className="font-semibold">Grand Total</span>
-            <span className="text-xl font-bold text-emerald-400">
-              Rs. {grandTotal.toFixed(0)}
+          <div style={{ borderTop: "1px solid #EDE8DD", paddingTop: "0.75rem", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <span style={{ fontSize: "0.95rem", fontWeight: 700, color: "#1A1A1A" }}>Grand Total</span>
+            <span style={{ fontSize: "1.4rem", fontWeight: 800, color: "#B8962E" }}>
+              ₹{grandTotal.toFixed(0)}
             </span>
           </div>
         </div>
       </div>
 
-      {/* ---- Payment Methods ---- */}
-      <div className="space-y-3">
-        <h3 className="text-sm font-semibold text-[var(--color-text-secondary)] px-1">
-          Choose Payment Method
+      {/* Dynamic Payment Methods */}
+      <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
+        <h3 style={{ fontSize: "0.75rem", fontWeight: 700, color: "#6B6B6B", textTransform: "uppercase", letterSpacing: "0.08em", margin: 0 }}>
+          Select Payment Method
         </h3>
 
-        {/* Online Payment */}
+        {/* UPI / Instant QR Code */}
         <motion.button
-          onClick={handleOnlinePayment}
+          onClick={() => handleOnlinePayment("UPI")}
           disabled={payState === "processing" || !active_order_id}
-          whileHover={{ scale: 1.02 }}
+          whileHover={{ y: -2 }}
           whileTap={{ scale: 0.98 }}
-          className="w-full glass rounded-2xl p-5 flex items-center gap-4 glass-hover transition-all disabled:opacity-50 cursor-pointer"
+          style={{
+            padding: "1.25rem",
+            borderRadius: "16px",
+            background: "#FFFFFF",
+            border: "1px solid #B8962E",
+            boxShadow: "0 4px 16px rgba(184, 150, 46, 0.12)",
+            display: "flex",
+            alignItems: "center",
+            gap: "1rem",
+            cursor: "pointer",
+            textAlign: "left",
+          }}
         >
-          <div className="w-12 h-12 rounded-xl bg-cyan-500/20 flex items-center justify-center">
-            <CreditCard size={24} className="text-cyan-400" />
+          <div style={{ width: "48px", height: "48px", borderRadius: "12px", background: "rgba(184, 150, 46, 0.15)", color: "#B8962E", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <Smartphone size={24} />
           </div>
-          <div className="flex-1 text-left">
-            <p className="font-semibold">Pay Online</p>
-            <p className="text-xs text-[var(--color-text-muted)]">
-              Card / UPI — Auto verified
+          <div style={{ flex: 1 }}>
+            <p style={{ fontSize: "0.95rem", fontWeight: 700, color: "#1A1A1A", margin: "0 0 2px" }}>
+              Instant UPI (GPay, PhonePe, Paytm)
+            </p>
+            <p style={{ fontSize: "0.75rem", color: "#6B6B6B", margin: 0 }}>
+              Zero convenience fee • Fast 1-click verification
             </p>
           </div>
-          <div className="flex items-center gap-1 text-xs text-emerald-400">
-            <Shield size={12} />
-            Secure
+          <div style={{ display: "flex", alignItems: "center", gap: "0.25rem", fontSize: "0.7rem", color: "#22C55E", fontWeight: 700, background: "rgba(34, 197, 94, 0.1)", padding: "0.25rem 0.5rem", borderRadius: "12px" }}>
+            <ShieldCheck size={12} /> Fast
           </div>
-          <ArrowRight
-            size={18}
-            className="text-[var(--color-text-muted)]"
-          />
         </motion.button>
 
-        {/* Cash Payment */}
+        {/* Credit / Debit Cards / NetBanking */}
+        <motion.button
+          onClick={() => handleOnlinePayment("CARD")}
+          disabled={payState === "processing" || !active_order_id}
+          whileHover={{ y: -2 }}
+          whileTap={{ scale: 0.98 }}
+          style={{
+            padding: "1.25rem",
+            borderRadius: "16px",
+            background: "#FFFFFF",
+            border: "1px solid #E5E0D5",
+            boxShadow: "0 2px 8px rgba(0,0,0,0.03)",
+            display: "flex",
+            alignItems: "center",
+            gap: "1rem",
+            cursor: "pointer",
+            textAlign: "left",
+          }}
+        >
+          <div style={{ width: "48px", height: "48px", borderRadius: "12px", background: "#F3EDDF", color: "#6B6B6B", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <CreditCard size={24} />
+          </div>
+          <div style={{ flex: 1 }}>
+            <p style={{ fontSize: "0.95rem", fontWeight: 700, color: "#1A1A1A", margin: "0 0 2px" }}>
+              Credit / Debit Cards & NetBanking
+            </p>
+            <p style={{ fontSize: "0.75rem", color: "#6B6B6B", margin: 0 }}>
+              Visa, Mastercard, RuPay, Amex via Razorpay
+            </p>
+          </div>
+          <ArrowRight size={18} color="#6B6B6B" />
+        </motion.button>
+
+        {/* Cash at Table */}
         <motion.button
           onClick={handleCashPayment}
           disabled={payState === "processing" || !active_order_id}
-          whileHover={{ scale: 1.02 }}
+          whileHover={{ y: -2 }}
           whileTap={{ scale: 0.98 }}
-          className="w-full glass rounded-2xl p-5 flex items-center gap-4 glass-hover transition-all disabled:opacity-50 cursor-pointer"
+          style={{
+            padding: "1.25rem",
+            borderRadius: "16px",
+            background: "#FFFFFF",
+            border: "1px solid #E5E0D5",
+            boxShadow: "0 2px 8px rgba(0,0,0,0.03)",
+            display: "flex",
+            alignItems: "center",
+            gap: "1rem",
+            cursor: "pointer",
+            textAlign: "left",
+          }}
         >
-          <div className="w-12 h-12 rounded-xl bg-amber-500/20 flex items-center justify-center">
-            <Banknote size={24} className="text-amber-400" />
+          <div style={{ width: "48px", height: "48px", borderRadius: "12px", background: "#F3EDDF", color: "#6B6B6B", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <Banknote size={24} />
           </div>
-          <div className="flex-1 text-left">
-            <p className="font-semibold">Pay Cash</p>
-            <p className="text-xs text-[var(--color-text-muted)]">
-              Cash at table — Manager verified
+          <div style={{ flex: 1 }}>
+            <p style={{ fontSize: "0.95rem", fontWeight: 700, color: "#1A1A1A", margin: "0 0 2px" }}>
+              Pay Cash at Table
+            </p>
+            <p style={{ fontSize: "0.75rem", color: "#6B6B6B", margin: 0 }}>
+              Staff will collect cash & confirm on POS
             </p>
           </div>
-          <ArrowRight
-            size={18}
-            className="text-[var(--color-text-muted)]"
-          />
+          <ArrowRight size={18} color="#6B6B6B" />
         </motion.button>
       </div>
 
-      {/* Processing spinner */}
       {payState === "processing" && (
-        <div className="text-center py-4">
-          <Loader2 size={24} className="animate-spin text-purple-400 mx-auto" />
-          <p className="text-sm text-[var(--color-text-muted)] mt-2">
-            Processing payment...
-          </p>
+        <div style={{ textAlign: "center", padding: "1rem" }}>
+          <Loader2 size={24} color="#B8962E" className="animate-spin" style={{ margin: "0 auto 0.5rem" }} />
+          <p style={{ fontSize: "0.85rem", color: "#6B6B6B" }}>Opening secure payment gateway...</p>
         </div>
       )}
 
-      {/* Error */}
       {error && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm text-center"
-        >
+        <div style={{ padding: "0.75rem", borderRadius: "10px", background: "rgba(220, 38, 38, 0.08)", border: "1px solid #DC2626", color: "#DC2626", fontSize: "0.8rem", textAlign: "center", fontWeight: 600 }}>
           {error}
-        </motion.div>
+        </div>
       )}
 
       {!active_order_id && (
-        <div className="text-center py-4">
-          <p className="text-sm text-[var(--color-text-muted)]">
-            No active order to pay. Place an order first.
-          </p>
+        <div style={{ textAlign: "center", padding: "1.5rem" }}>
+          <p style={{ fontSize: "0.85rem", color: "#6B6B6B" }}>No active order bill to pay. Please place an order first.</p>
         </div>
       )}
     </div>
