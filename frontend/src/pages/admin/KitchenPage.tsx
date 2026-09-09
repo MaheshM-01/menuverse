@@ -6,7 +6,7 @@
  * - Feature 3: Classic Line Prep Monitor (Compact Orders Table)
  */
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Flame,
@@ -22,7 +22,12 @@ import {
   Sparkles,
   Maximize2,
   Tv,
+  Eye,
+  CheckCircle2,
+  XCircle,
+  Loader2,
 } from "lucide-react";
+import { orderApi } from "../../lib/api";
 import KDSStationPage from "./KDSStationPage";
 import ExpoPassPage from "./ExpoPassPage";
 
@@ -95,6 +100,51 @@ export default function KitchenPage({ theme = "gold" }: KitchenProps) {
   const [orders, setOrders] = useState<KitchenOrder[]>(mockOrders);
   const [filter, setFilter] = useState<"all" | "urgent" | "vip">("all");
   const [search, setSearch] = useState("");
+  const [pendingApprovals, setPendingApprovals] = useState<any[]>([]);
+  const [approvingId, setApprovingId] = useState<string | null>(null);
+
+  const fetchPending = useCallback(async () => {
+    try {
+      const data = await orderApi.getPendingApprovals();
+      if (Array.isArray(data)) {
+        setPendingApprovals(data);
+      }
+    } catch {
+      // Non-blocking if session is loading
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchPending();
+    const interval = setInterval(fetchPending, 6000);
+    return () => clearInterval(interval);
+  }, [fetchPending]);
+
+  const handleApprove = async (orderId: string) => {
+    setApprovingId(orderId);
+    try {
+      await orderApi.approve(orderId);
+      setPendingApprovals((prev) => prev.filter((o) => o.id !== orderId));
+    } catch (err: any) {
+      alert("Failed to approve order: " + (err.message || "Unknown error"));
+    } finally {
+      setApprovingId(null);
+    }
+  };
+
+  const handleReject = async (orderId: string) => {
+    const reason = window.prompt("Reason for rejection (EMPTY_TABLE, PRANK_SUSPECTED, OUT_OF_STOCK):", "EMPTY_TABLE");
+    if (reason === null) return;
+    setApprovingId(orderId);
+    try {
+      await orderApi.reject(orderId, reason || "EMPTY_TABLE");
+      setPendingApprovals((prev) => prev.filter((o) => o.id !== orderId));
+    } catch (err: any) {
+      alert("Failed to reject order: " + (err.message || "Unknown error"));
+    } finally {
+      setApprovingId(null);
+    }
+  };
 
   const accent = theme === "emerald" ? "#059669" : "#B8962E";
   const accentBg = theme === "emerald" ? "rgba(5,150,105,0.10)" : "rgba(184,150,46,0.10)";
@@ -214,6 +264,83 @@ export default function KitchenPage({ theme = "gold" }: KitchenProps) {
           </a>
         </div>
       </div>
+
+      {/* ========================================================================= */}
+      {/* WAITER EYE GATE: PENDING FIRST-ORDER CONFIRMATIONS (Master Plan v5.1)   */}
+      {/* ========================================================================= */}
+      <AnimatePresence>
+        {pendingApprovals.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            className="bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-amber-500/10 border-b border-amber-300/40 px-6 py-3 shadow-inner"
+          >
+            <div className="flex items-center justify-between gap-3 mb-2">
+              <div className="flex items-center gap-2">
+                <div className="w-6 h-6 rounded-full bg-amber-500 text-white flex items-center justify-center font-bold text-xs animate-pulse">
+                  <Eye className="w-3.5 h-3.5" />
+                </div>
+                <h3 className="text-xs font-bold text-amber-950 uppercase tracking-wider">
+                  Waiter Eye Gate • {pendingApprovals.length} Orders Awaiting Table Glance
+                </h3>
+              </div>
+              <span className="text-[11px] text-amber-800 bg-amber-100/80 px-2.5 py-0.5 rounded-full font-medium hidden sm:inline-block">
+                Glance at table → Confirm seated diners → 1-Tap Accept
+              </span>
+            </div>
+
+            <div className="flex items-center gap-3 overflow-x-auto pb-1">
+              {pendingApprovals.map((po) => (
+                <motion.div
+                  key={po.id}
+                  initial={{ scale: 0.95, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  className="bg-white border border-amber-200 rounded-xl p-3 shadow-xs min-w-[280px] max-w-[340px] flex-shrink-0 flex flex-col justify-between gap-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="px-2 py-0.5 rounded-md bg-amber-500 text-white text-[11px] font-black tracking-wide">
+                      TABLE {po.table_id}
+                    </span>
+                    <span className="text-xs font-extrabold text-[#1A1A1A]">
+                      ₹{po.total_amount}
+                    </span>
+                  </div>
+
+                  <div className="text-[11px] text-gray-600 line-clamp-2">
+                    {po.items?.map((it: any) => `${it.quantity}x ${it.dish_name || "Dish"}`).join(", ") || "First order items"}
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-1 border-t border-gray-100">
+                    <button
+                      onClick={() => handleApprove(po.id)}
+                      disabled={approvingId === po.id}
+                      className="flex-1 py-1.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center justify-center gap-1 shadow-2xs transition-colors disabled:opacity-50"
+                    >
+                      {approvingId === po.id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                      )}
+                      <span>Accept & Cook</span>
+                    </button>
+
+                    <button
+                      onClick={() => handleReject(po.id)}
+                      disabled={approvingId === po.id}
+                      className="py-1.5 px-2.5 rounded-lg border border-red-300 text-red-600 hover:bg-red-50 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors disabled:opacity-50"
+                      title="Reject (Table Empty / Prank)"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      <span>Reject</span>
+                    </button>
+                  </div>
+                </motion.div>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* ========================================================================= */}
       {/* DYNAMIC VIEW CONTAINER */}

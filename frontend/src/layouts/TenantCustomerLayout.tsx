@@ -33,6 +33,13 @@ export default function TenantCustomerLayout() {
   const { items } = useCartStore();
 
   useEffect(() => {
+    if (slug) {
+      useCartStore.getState().setTenantSlug(slug);
+      useOrderStore.getState().setTenantSlug(slug);
+    }
+  }, [slug]);
+
+  useEffect(() => {
     if (!isRegistered || tenant_slug !== slug) {
       if (!pathname.includes("/table/")) {
         navigate(`/r/${slug}`, { replace: true });

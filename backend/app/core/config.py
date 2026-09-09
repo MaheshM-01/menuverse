@@ -2,12 +2,15 @@
 Core configuration — loads all environment variables via Pydantic BaseSettings.
 """
 
+from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(BACKEND_DIR / ".env", ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -53,7 +56,9 @@ class Settings(BaseSettings):
     MODEL3D_PROVIDER: str = "nvidia"  # "nvidia" | "huggingface" | "disabled"
     HUGGINGFACE_SPACE: str = "stabilityai/TripoSR"
 
-    # Server
+    # Server & Environment
+    ENVIRONMENT: str = "development"
+    OTP_MOCK_MODE: bool = True
     APP_HOST: str = "0.0.0.0"
     APP_PORT: int = 8000
     APP_DEBUG: bool = True

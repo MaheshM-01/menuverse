@@ -12,8 +12,47 @@ export const getApiHost = () => {
 
 export const getApiBase = () => `${getApiHost()}/api/v1`;
 
+export const getCurrentTenantSlug = (): string | null => {
+  if (typeof window === "undefined") return null;
+  // 1. From path /r/:slug/...
+  const pathMatch = window.location.pathname.match(/\/r\/([^\/]+)/);
+  if (pathMatch && pathMatch[1]) return pathMatch[1];
+
+  // 2. From Customer Session Store
+  try {
+    const custRaw = localStorage.getItem("restaurant_customer_session");
+    if (custRaw) {
+      const parsed = JSON.parse(custRaw);
+      if (parsed?.state?.tenant_slug) return parsed.state.tenant_slug;
+    }
+  } catch {}
+
+  // 3. From Admin Auth Store
+  try {
+    const adminRaw = localStorage.getItem("restaurant_admin_auth");
+    if (adminRaw) {
+      const parsed = JSON.parse(adminRaw);
+      if (parsed?.state?.tenant_slug) return parsed.state.tenant_slug;
+    }
+  } catch {}
+
+  return null;
+};
+
+export const getCurrentAdminToken = (): string | null => {
+  if (typeof window === "undefined") return null;
+  try {
+    const adminRaw = localStorage.getItem("restaurant_admin_auth");
+    if (adminRaw) {
+      const parsed = JSON.parse(adminRaw);
+      if (parsed?.state?.jwt) return parsed.state.jwt;
+    }
+  } catch {}
+  return null;
+};
+
 class ApiClient {
-  private async request<T>(
+  public async request<T>(
     endpoint: string,
     options: RequestInit = {},
     jwtToken?: string,
@@ -24,8 +63,43 @@ class ApiClient {
       ...(options.headers as Record<string, string>),
     };
 
+    // Auto-inject tenant context if not explicitly set
+    if (!headers["X-Tenant-Slug"]) {
+      const activeSlug = getCurrentTenantSlug();
+      if (activeSlug) {
+        headers["X-Tenant-Slug"] = activeSlug;
+      }
+    }
+
+    // Auto-inject auth if not explicitly provided
     if (jwtToken) {
       headers["Authorization"] = `Bearer ${jwtToken}`;
+    } else if (!headers["Authorization"]) {
+      const adminJwt = getCurrentAdminToken();
+      if (adminJwt) {
+        headers["Authorization"] = `Bearer ${adminJwt}`;
+      }
+    }
+
+    // Auto-inject table PIN token from sessionStorage
+    if (!headers["X-Table-PIN-Token"] && typeof window !== "undefined") {
+      const pinToken = sessionStorage.getItem("menukit_table_pin_token");
+      if (pinToken) {
+        headers["X-Table-PIN-Token"] = pinToken;
+      }
+    }
+
+    // Auto-inject customer session token from localStorage
+    if (!headers["X-Session-Token"] && typeof window !== "undefined") {
+      try {
+        const custRaw = localStorage.getItem("restaurant_customer_session");
+        if (custRaw) {
+          const parsed = JSON.parse(custRaw);
+          if (parsed?.state?.session_token) {
+            headers["X-Session-Token"] = parsed.state.session_token;
+          }
+        }
+      } catch {}
     }
 
     for (let attempt = 0; attempt <= retries; attempt++) {
@@ -58,8 +132,12 @@ class ApiClient {
   }
 
   // --- Public / Customer Endpoints ---
-  async getMenu() {
-    return this.request("/menu");
+  async getMenu(slug?: string) {
+    const activeSlug = slug || getCurrentTenantSlug();
+    const query = activeSlug ? `?tenant_slug=${encodeURIComponent(activeSlug)}` : "";
+    return this.request(`/menu${query}`, {
+      headers: activeSlug ? { "X-Tenant-Slug": activeSlug } : {},
+    });
   }
 
   async onboardCustomer(data: { name: string; phone_number?: string; table_id?: number; order_mode?: string; device_token?: string }) {
@@ -293,20 +371,59 @@ export const api = new ApiClient();
 
 // Convenience shortcuts
 export const menuApi = {
-  getMenu: () => api.getMenu(),
+  getMenu: (slug?: string) => api.getMenu(slug),
 };
 
 export const customerApi = {
   onboard: (data: { name: string; phone_number?: string; table_id?: number; order_mode?: string; device_token?: string }) =>
     api.onboardCustomer(data),
   getMe: (sessionToken: string) =>
-    fetch(`${BILLING_BASE}/api/v1/customers/me`, {
+    api.request("/customers/me", {
       headers: { "X-Session-Token": sessionToken },
-    }).then((r) => r.json()),
+    }),
   getBill: (sessionToken: string) =>
-    fetch(`${BILLING_BASE}/api/v1/customers/me/bill`, {
+    api.request("/customers/me/bill", {
       headers: { "X-Session-Token": sessionToken },
-    }).then((r) => r.json()),
+    }),
+  verifyTablePin: (tableId: number, pin: string, sessionToken: string) =>
+    api.request<{ pin_token: string; table_id: number; expires_in: number; pin_epoch: number }>(
+      "/customers/table/verify-pin",
+      {
+        method: "POST",
+        body: JSON.stringify({ table_id: tableId, pin, session_token: sessionToken }),
+      }
+    ),
+  sendOtp: (phone: string, tableId: number, sessionToken: string, channel = "WHATSAPP") =>
+    api.request<{ status: string; phone: string; channel: string; cooldown_seconds: number; expires_in_seconds: number; message: string; mock_code?: string }>(
+      "/customers/otp/send",
+      {
+        method: "POST",
+        body: JSON.stringify({ phone, table_id: tableId, session_token: sessionToken, channel }),
+      }
+    ),
+  verifyOtp: (phone: string, otp: string, tableId: number, sessionToken: string, name?: string, consentSaveContact = false) =>
+    api.request<{ customer_id: string; session_token: string; name: string; phone: string; is_verified: boolean; active_order_resumed: boolean; migrated_orders_count: number }>(
+      "/customers/otp/verify",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          phone,
+          otp,
+          table_id: tableId,
+          session_token: sessionToken,
+          name,
+          consent_save_contact: consentSaveContact,
+        }),
+      }
+    ),
+  recoverByClaimCode: (tableId: number, claimCode: string, sessionToken: string) =>
+    api.request<{ order_id: string; customer_id: string; table_id: number; claim_code: string; total_amount: number; status: string }>(
+      "/customers/recover-by-claim-code",
+      {
+        method: "POST",
+        body: JSON.stringify({ table_id: tableId, claim_code: claimCode, session_token: sessionToken }),
+      }
+    ),
 };
 
 export const orderApi = {
@@ -319,23 +436,25 @@ export const orderApi = {
     const params = new URLSearchParams();
     if (sessionToken) params.set("session_token", sessionToken);
     if (customerId) params.set("customer_id", customerId);
-    return fetch(`${BILLING_BASE}/api/v1/orders/my-active?${params}`, {
+    return api.request(`/orders/my-active?${params}`, {
       headers: sessionToken ? { "X-Session-Token": sessionToken } : {},
-    }).then((r) => {
-      if (!r.ok) throw new Error("No active order");
-      return r.json();
     });
   },
   getActiveTableOrder: (tableId: number) => api.getActiveTableOrder(tableId),
+  getPendingApprovals: () => api.request<any[]>("/orders/pending-approvals"),
+  approve: (orderId: string) =>
+    api.request<any>(`/orders/${orderId}/approve`, { method: "POST" }),
+  reject: (orderId: string, reason = "EMPTY_TABLE") =>
+    api.request<any>(`/orders/${orderId}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
 };
 
 export const tableApi = {
   resolveQr: (qrToken: string, sig?: string) => {
     const query = sig ? `?sig=${encodeURIComponent(sig)}` : "";
-    return fetch(`${BILLING_BASE}/api/v1/admin/tables/public/qr/resolve/${qrToken}${query}`).then((r) => {
-      if (!r.ok) throw new Error("Invalid or expired QR code");
-      return r.json();
-    });
+    return api.request(`/admin/tables/public/qr/resolve/${qrToken}${query}`);
   },
 };
 
@@ -401,56 +520,44 @@ const BILLING_BASE = getApiHost();
 
 export const billingApi = {
   generateInvoice: (orderId: string) =>
-    fetch(`${BILLING_BASE}/api/v1/billing/generate-invoice`, {
+    api.request("/billing/generate-invoice", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ order_id: orderId }),
-    }).then((r) => r.json()),
+    }),
 
   getUPIQR: (invoiceId: string) =>
-    fetch(`${BILLING_BASE}/api/v1/billing/upi-qr/${invoiceId}`).then((r) =>
-      r.json()
-    ),
+    api.request(`/billing/upi-qr/${invoiceId}`),
 
   splitBill: (invoiceId: string, splitType: string, numPeople?: number, splits?: unknown[]) =>
-    fetch(`${BILLING_BASE}/api/v1/billing/split-bill`, {
+    api.request("/billing/split-bill", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         invoice_id: invoiceId,
         split_type: splitType,
         num_people: numPeople,
         splits,
       }),
-    }).then((r) => r.json()),
+    }),
 
   getReceipt: (invoiceId: string) =>
-    fetch(`${BILLING_BASE}/api/v1/billing/receipt/${invoiceId}`).then((r) =>
-      r.json()
-    ),
+    api.request(`/billing/receipt/${invoiceId}`),
 };
 
 export const analyticsApi = {
   getDashboard: () =>
-    fetch(`${BILLING_BASE}/api/v1/analytics/dashboard`).then((r) => r.json()),
+    api.request("/analytics/dashboard"),
 
   getDemandForecast: (daysBack = 30) =>
-    fetch(`${BILLING_BASE}/api/v1/analytics/demand-forecast?days_back=${daysBack}`).then((r) =>
-      r.json()
-    ),
+    api.request(`/analytics/demand-forecast?days_back=${daysBack}`),
 
   getMargins: () =>
-    fetch(`${BILLING_BASE}/api/v1/analytics/margins`).then((r) => r.json()),
+    api.request("/analytics/margins"),
 
   getARConversion: () =>
-    fetch(`${BILLING_BASE}/api/v1/analytics/ar-conversion`).then((r) =>
-      r.json()
-    ),
+    api.request("/analytics/ar-conversion"),
 
   getUpsellCombos: () =>
-    fetch(`${BILLING_BASE}/api/v1/analytics/upsell-combos`).then((r) =>
-      r.json()
-    ),
+    api.request("/analytics/upsell-combos"),
 };
 
 export const crmApi = {
@@ -458,19 +565,19 @@ export const crmApi = {
     const params = new URLSearchParams({ page: String(page), per_page: String(perPage) });
     if (vipFilter) params.set("vip_filter", vipFilter);
     if (search) params.set("search", search);
-    return fetch(`${BILLING_BASE}/api/v1/crm/customers?${params}`).then((r) =>
-      r.json()
-    );
+    return api.request(`/crm/customers?${params}`);
   },
 
   getStats: () =>
-    fetch(`${BILLING_BASE}/api/v1/crm/stats`).then((r) => r.json()),
+    api.request("/crm/stats"),
 
   exportCSV: (vipFilter?: string) => {
     const params = vipFilter ? `?vip_filter=${vipFilter}` : "";
-    return fetch(`${BILLING_BASE}/api/v1/crm/export${params}`).then((r) =>
-      r.text()
-    );
+    const activeSlug = getCurrentTenantSlug();
+    const headers: Record<string, string> = activeSlug ? { "X-Tenant-Slug": activeSlug } : {};
+    const adminToken = getCurrentAdminToken();
+    if (adminToken) headers["Authorization"] = `Bearer ${adminToken}`;
+    return fetch(`${getApiBase()}/crm/export${params}`, { headers }).then((r) => r.text());
   },
 };
 
@@ -528,22 +635,19 @@ export const settingsApi = {
 
 export const tableLockApi = {
   lockTable: (tableId: number, sessionId: string, customerName = "Guest", durationSeconds = 300) =>
-    fetch(`${BILLING_BASE}/api/v1/admin/tables/${tableId}/lock`, {
+    api.request(`/admin/tables/${tableId}/lock`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ session_id: sessionId, customer_name: customerName, duration_seconds: durationSeconds }),
-    }).then((r) => r.json()),
+    }),
 
   unlockTable: (tableId: number, sessionId?: string, force = false) =>
-    fetch(`${BILLING_BASE}/api/v1/admin/tables/${tableId}/unlock`, {
+    api.request(`/admin/tables/${tableId}/unlock`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ session_id: sessionId, force }),
-    }).then((r) => r.json()),
+    }),
 
   markCleaned: (tableId: number, token?: string) =>
-    fetch(`${BILLING_BASE}/api/v1/admin/tables/${tableId}/mark-cleaned`, {
+    api.request(`/admin/tables/${tableId}/mark-cleaned`, {
       method: "POST",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    }).then((r) => r.json()),
+    }, token),
 };

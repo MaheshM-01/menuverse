@@ -11,13 +11,15 @@ import json
 import uuid
 from typing import Optional
 from pydantic import BaseModel
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_current_admin, get_db, get_redis
+from app.core.tenant import resolve_tenant_from_request
 from app.db.models import Admin, Table, Tenant
 from sqlalchemy import select, and_
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
+from decimal import Decimal
 from app.services import table_service
 from app.services.table_lock_service import table_lock_service
 from app.services.table_turnover_service import table_turnover_service
@@ -38,12 +40,9 @@ async def get_tenant_info_public(
     Public endpoint for Single Hotel QR flow.
     Returns tenant name and basic info for the customer welcome screen.
     """
-    stmt = select(Tenant).where(Tenant.slug == slug)
+    stmt = select(Tenant).where(Tenant.slug == slug, Tenant.is_active == True)
     res = await db.execute(stmt)
     tenant = res.scalar_one_or_none()
-    if not tenant:
-        res = await db.execute(select(Tenant).where(Tenant.is_active == True).limit(1))
-        tenant = res.scalar_one_or_none()
 
     if not tenant:
         raise HTTPException(status_code=404, detail="Restaurant not found")
@@ -72,12 +71,9 @@ async def validate_table_number(
     await table_turnover_service.reconcile_expired_turnovers(db)
 
     # 1. Lookup tenant
-    stmt = select(Tenant).where(Tenant.slug == slug)
+    stmt = select(Tenant).where(Tenant.slug == slug, Tenant.is_active == True)
     res = await db.execute(stmt)
     tenant = res.scalar_one_or_none()
-    if not tenant:
-        res = await db.execute(select(Tenant).where(Tenant.is_active == True).limit(1))
-        tenant = res.scalar_one_or_none()
 
     if not tenant:
         raise HTTPException(status_code=404, detail={"valid": False, "message": "Restaurant not found"})
@@ -268,14 +264,17 @@ async def clear_table(
 @router.get("")
 @router.get("/")
 async def list_tables_endpoint(
+    request: Request,
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Returns all tables.
+    Returns tables filtered strictly by resolved tenant context.
     Automatically self-heals by reconciling expired BookMyShow locks
     and 5-minute cleaning turnovers from persistent DB timestamps.
     """
-    tables = await table_service.list_tables(db)
+    tenant = await resolve_tenant_from_request(request, db)
+    tenant_id = tenant.id if tenant else None
+    tables = await table_service.list_tables(db, tenant_id=tenant_id)
     return tables
 
 
@@ -416,4 +415,135 @@ async def get_live_floor_status(
     tenant_id = getattr(admin, "tenant_id", None)
     floor_data = await table_service.get_floor_plan(db, tenant_id=tenant_id)
     return floor_data
+
+
+# ---------------------------------------------------------------------------
+# 10. Live Multi-Diner Table Aggregation (Audit Fix)
+# ---------------------------------------------------------------------------
+@router.get("/{table_id}/live")
+async def get_table_live_aggregation(
+    table_id: int,
+    db: AsyncSession = Depends(get_db),
+    admin: Admin = Depends(get_current_admin),
+):
+    """
+    Returns live multi-diner session aggregation for Table {table_id}.
+    Excludes sessions with 0 orders that have been idle > 30 minutes.
+    Shows table PIN only to manager and owner roles.
+    """
+    tbl_res = await db.execute(select(Table).where(Table.id == table_id))
+    table = tbl_res.scalar_one_or_none()
+    if not table:
+        raise HTTPException(status_code=404, detail=f"Table {table_id} not found")
+
+    from app.db.models import Customer, Order
+    from sqlalchemy.orm import selectinload
+
+    now_utc = datetime.now(timezone.utc)
+    idle_threshold = now_utc - timedelta(minutes=30)
+
+    cust_stmt = (
+        select(Customer)
+        .options(selectinload(Customer.orders).selectinload(Order.items))
+        .where(
+            Customer.table_id == table_id,
+            Customer.status.in_(["ACTIVE", "BILL_REQUESTED"]),
+            Customer.is_active == True,
+        )
+    )
+    cust_res = await db.execute(cust_stmt)
+    all_customers = cust_res.scalars().all()
+
+    active_sessions = []
+    table_total = Decimal("0.00")
+
+    for c in all_customers:
+        active_orders = [o for o in c.orders if o.status not in ("PAID", "CANCELLED")]
+        if not active_orders and c.last_activity_at and c.last_activity_at < idle_threshold:
+            continue
+
+        session_items_count = sum(len(o.items) for o in active_orders)
+        session_subtotal = sum((o.total_amount for o in active_orders), Decimal("0.00"))
+        table_total += session_subtotal
+
+        active_sessions.append({
+            "customer_id": str(c.id),
+            "session_token": c.session_token,
+            "name": c.name,
+            "phone": c.phone if c.is_phone_verified else None,
+            "is_verified": c.is_phone_verified,
+            "order_count": len(active_orders),
+            "items_count": session_items_count,
+            "subtotal": float(session_subtotal),
+            "latest_status": active_orders[-1].status if active_orders else "BROWSING",
+        })
+
+    response_data = {
+        "table_id": table.id,
+        "label": table.label,
+        "table_status": table.status,
+        "is_occupied": table.is_occupied,
+        "active_sessions_count": len(active_sessions),
+        "table_total_amount": float(table_total),
+        "sessions": active_sessions,
+    }
+
+    # PIN exposed strictly to owner and manager
+    if admin.role in ("owner", "manager"):
+        response_data["current_pin"] = table.current_pin
+        response_data["pin_updated_at"] = (
+            table.pin_updated_at.isoformat() if table.pin_updated_at else None
+        )
+
+    return response_data
+
+
+# ---------------------------------------------------------------------------
+# 11. Force Rotate Table PIN (Owner / Manager Action)
+# ---------------------------------------------------------------------------
+@router.post("/{table_id}/rotate-pin")
+async def rotate_table_pin(
+    table_id: int,
+    db: AsyncSession = Depends(get_db),
+    admin: Admin = Depends(get_current_admin),
+    redis=Depends(get_redis),
+):
+    """Owner and Manager action to force rotate a table PIN."""
+    if admin.role not in ("owner", "manager"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only restaurant owners and managers can rotate table PINs",
+        )
+
+    tbl_res = await db.execute(select(Table).where(Table.id == table_id))
+    table = tbl_res.scalar_one_or_none()
+    if not table:
+        raise HTTPException(status_code=404, detail=f"Table {table_id} not found")
+
+    import secrets
+    table.current_pin = f"{secrets.randbelow(9000) + 1000}"
+    table.pin_updated_at = datetime.now(timezone.utc)
+    await db.commit()
+
+    if redis and table.tenant_id:
+        try:
+            await redis.publish(
+                f"ws:floor:{table.tenant_id}",
+                json.dumps({
+                    "event": "table_pin_rotated",
+                    "table_id": table.id,
+                    "new_pin": table.current_pin,
+                    "rotated_by": admin.full_name,
+                }),
+            )
+        except Exception:
+            pass
+
+    return {
+        "table_id": table.id,
+        "new_pin": table.current_pin,
+        "pin_updated_at": table.pin_updated_at.isoformat(),
+        "message": f"Table {table.id} PIN successfully rotated.",
+    }
+
 

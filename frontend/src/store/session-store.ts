@@ -17,6 +17,9 @@ interface SessionState {
   tenant_slug: string | null;
   tenant_name: string | null;
   isRegistered: boolean;
+  is_phone_verified: boolean;
+  table_pin_token: string | null;
+  claim_code: string | null;
   active_order_id: string | null;
 
   setSession: (data: {
@@ -29,12 +32,26 @@ interface SessionState {
     order_mode?: string | null;
     tenant_slug?: string;
     tenant_name?: string;
+    is_phone_verified?: boolean;
   }) => void;
   setTableId: (tableId: number | null) => void;
   setOrderMode: (mode: string | null) => void;
   setActiveOrderId: (orderId: string | null) => void;
+  setTablePinToken: (token: string | null) => void;
+  setPhoneVerified: (phone: string, customerId?: string) => void;
+  setClaimCode: (code: string | null) => void;
   clearSession: () => void;
 }
+
+export const getTabSessionToken = (): string => {
+  if (typeof window === "undefined") return "server_tab_session";
+  let tabToken = sessionStorage.getItem("menukit_tab_token");
+  if (!tabToken) {
+    tabToken = `tab-${Math.random().toString(36).substring(2, 11)}-${Date.now()}`;
+    sessionStorage.setItem("menukit_tab_token", tabToken);
+  }
+  return tabToken;
+};
 
 export const useSessionStore = create<SessionState>()(
   persist(
@@ -49,6 +66,9 @@ export const useSessionStore = create<SessionState>()(
       tenant_slug: null,
       tenant_name: null,
       isRegistered: false,
+      is_phone_verified: false,
+      table_pin_token: null,
+      claim_code: null,
       active_order_id: null,
 
       setSession: (data) =>
@@ -63,6 +83,7 @@ export const useSessionStore = create<SessionState>()(
           tenant_slug: data.tenant_slug || null,
           tenant_name: data.tenant_name || null,
           isRegistered: true,
+          is_phone_verified: data.is_phone_verified ?? false,
         }),
 
       setTableId: (tableId) => set({ table_id: tableId }),
@@ -71,7 +92,40 @@ export const useSessionStore = create<SessionState>()(
 
       setActiveOrderId: (orderId) => set({ active_order_id: orderId }),
 
-      clearSession: () =>
+      setTablePinToken: (token) => {
+        if (typeof window !== "undefined") {
+          if (token) {
+            sessionStorage.setItem("menukit_table_pin_token", token);
+          } else {
+            sessionStorage.removeItem("menukit_table_pin_token");
+          }
+        }
+        set({ table_pin_token: token });
+      },
+
+      setPhoneVerified: (phone, customerId) =>
+        set((state) => ({
+          is_phone_verified: true,
+          phone_number: phone,
+          customer_id: customerId || state.customer_id,
+        })),
+
+      setClaimCode: (code) => {
+        if (typeof window !== "undefined") {
+          if (code) {
+            sessionStorage.setItem("menukit_claim_code", code);
+          } else {
+            sessionStorage.removeItem("menukit_claim_code");
+          }
+        }
+        set({ claim_code: code });
+      },
+
+      clearSession: () => {
+        if (typeof window !== "undefined") {
+          sessionStorage.removeItem("menukit_table_pin_token");
+          sessionStorage.removeItem("menukit_claim_code");
+        }
         set({
           customer_id: null,
           session_token: null,
@@ -83,8 +137,12 @@ export const useSessionStore = create<SessionState>()(
           tenant_slug: null,
           tenant_name: null,
           isRegistered: false,
+          is_phone_verified: false,
+          table_pin_token: null,
+          claim_code: null,
           active_order_id: null,
-        }),
+        });
+      },
     }),
     {
       name: "restaurant_customer_session",

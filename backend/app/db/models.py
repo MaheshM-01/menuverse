@@ -285,6 +285,10 @@ class Table(Base):
         UUID(as_uuid=True), default=uuid.uuid4
     )
     qr_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    current_pin: Mapped[str] = mapped_column(String(4), nullable=False, default="1234")
+    pin_updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -357,6 +361,11 @@ class Customer(Base):
     party_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), nullable=True
     )  # v1.1 Shared Party Billing milestone
+    is_phone_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    qr_mode: Mapped[str] = mapped_column(String(20), nullable=False, default="DINE")
+    consent_saved_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     started_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -384,6 +393,7 @@ class Customer(Base):
         Index("idx_customers_table", "table_id"),
         Index("idx_customers_table_status", "table_id", "status"),
         Index("idx_customers_device", "device_token"),
+        UniqueConstraint("tenant_id", "phone", name="uq_customers_tenant_phone"),
     )
 
 
@@ -600,6 +610,17 @@ class Order(Base):
     source: Mapped[str] = mapped_column(String(20), nullable=False, default="waiter")
     aggregator_order_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
     table_session_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    claim_code: Mapped[str | None] = mapped_column(String(16), nullable=True, index=True)
+    approval_status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="APPROVED"
+    )
+    approved_by_staff_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("admins.id"), nullable=True
+    )
+    reject_reason: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    is_remote_flagged: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    qr_mode: Mapped[str] = mapped_column(String(20), nullable=False, default="DINE")
+    destination: Mapped[str] = mapped_column(String(50), nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

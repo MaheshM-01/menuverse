@@ -27,13 +27,17 @@ async def create_order(
     predictor: WaitTimePredictor,
     queue_active_orders: int,
     notes: str | None = None,
+    approval_status: str = "APPROVED",
+    qr_mode: str = "DINE",
+    destination: str = "",
+    is_remote_flagged: bool = False,
 ) -> Order:
     """
     Create first order (checkout):
     1. Fetch dish prices and prep times (with automatic fallback/creation for missing dish IDs)
     2. Create order + order items
     3. Predict ETA using ML model
-    4. Update table status → FOOD_COOKING
+    4. Update table status → FOOD_COOKING (if APPROVED/AUTO) or OCCUPIED_BROWSING (if PENDING)
     """
     # 0. Ensure Customer exists in DB (auto-create if missing to avoid FK error)
     # Check if Table already has an active order in CONFIRMED or COOKING status
@@ -59,7 +63,22 @@ async def create_order(
             queue_active_orders=queue_active_orders,
         )
 
-    # 1. Fetch dishes from DB
+    # 1. Resolve tenant_id first to strictly isolate dish lookups
+    table_result = await db.execute(select(Table).where(Table.id == table_id))
+    table = table_result.scalar_one_or_none()
+    tenant_id = table.tenant_id if table else None
+
+    cust_obj = None
+    if customer_id:
+        cust_res = await db.execute(select(Customer).where(Customer.id == customer_id))
+        cust_obj = cust_res.scalar_one_or_none()
+        if not tenant_id and cust_obj:
+            tenant_id = cust_obj.tenant_id
+
+    if not tenant_id:
+        raise ValueError("Cannot place order: Order must belong to a valid restaurant tenant.")
+
+    # 2. Fetch dishes strictly scoped to this restaurant tenant
     dish_ids = []
     for item in items:
         raw_id = item["dish_id"]
@@ -71,7 +90,9 @@ async def create_order(
         elif isinstance(raw_id, uuid.UUID):
             dish_ids.append(raw_id)
 
-    result = await db.execute(select(Dish).where(Dish.id.in_(dish_ids))) if dish_ids else None
+    result = await db.execute(
+        select(Dish).where(Dish.id.in_(dish_ids), Dish.tenant_id == tenant_id)
+    ) if dish_ids else None
     existing_dishes = result.scalars().all() if result else []
     dishes_map: dict[uuid.UUID, Dish] = {d.id: d for d in existing_dishes}
 
@@ -82,11 +103,6 @@ async def create_order(
         dish_chk = dishes_map.get(parsed_id)
         if dish_chk and not getattr(dish_chk, "is_available", True):
             raise ValueError(f"Dish '{dish_chk.name}' is currently unavailable (86'd).")
-
-    # Fetch default fallback dish if any dish is missing
-    all_dishes_res = await db.execute(select(Dish).limit(10))
-    all_available_dishes = all_dishes_res.scalars().all()
-    default_dish = all_available_dishes[0] if all_available_dishes else None
 
     # Calculate totals
     total_amount = Decimal("0.00")
@@ -106,23 +122,8 @@ async def create_order(
             parsed_id = raw_id
 
         dish = dishes_map.get(parsed_id) if parsed_id else None
-
-        # Fallback to default dish if missing to prevent 404 crash
         if dish is None:
-            if default_dish:
-                dish = default_dish
-            else:
-                # Create default dish on the fly
-                dish = Dish(
-                    id=parsed_id or uuid.uuid4(),
-                    name="Special Chef Dish",
-                    category="Starters",
-                    price=Decimal("150.00"),
-                    is_available=True,
-                    base_prep_time_min=12,
-                )
-                db.add(dish)
-                await db.flush()
+            raise ValueError(f"Dish '{raw_id}' does not exist or does not belong to this restaurant.")
 
         qty = item.get("quantity", 1)
         subtotal = dish.price * qty
@@ -139,34 +140,25 @@ async def create_order(
             special_notes=item.get("special_notes"),
         ))
 
-    # 2. Predict ETA
+    # 3. Predict ETA
     eta = predictor.predict(
         queue_active_orders=queue_active_orders,
         total_items_count=total_items_count,
         max_prep_time_min=max_prep_time,
     )
 
-    # 3. Resolve tenant_id and create order
-    table_result = await db.execute(select(Table).where(Table.id == table_id))
-    table = table_result.scalar_one_or_none()
-    tenant_id = table.tenant_id if table else None
-
-    cust_obj = None
-    if customer_id:
-        cust_res = await db.execute(select(Customer).where(Customer.id == customer_id))
-        cust_obj = cust_res.scalar_one_or_none()
-        if not tenant_id and cust_obj:
-            tenant_id = cust_obj.tenant_id
-
-    if not tenant_id:
-        raise ValueError("Cannot place order: Order must belong to a valid restaurant tenant.")
-
+    import secrets
     order = Order(
         id=uuid.uuid4(),
         tenant_id=tenant_id,
         customer_id=customer_id,
         table_id=table_id,
+        claim_code=f"TAB{table_id}-{secrets.randbelow(9000) + 1000}",
         status="CONFIRMED",
+        approval_status=approval_status,
+        qr_mode=qr_mode,
+        destination=destination,
+        is_remote_flagged=is_remote_flagged,
         batch_number=1,
         total_amount=total_amount,
         ai_predicted_eta_min=eta,
@@ -189,16 +181,20 @@ async def create_order(
 
     if table:
         table.is_occupied = True
-        table.status = "FOOD_COOKING"
+        if approval_status in ["APPROVED", "AUTO"]:
+            table.status = "FOOD_COOKING"
+        elif table.status == "EMPTY":
+            table.status = "OCCUPIED_BROWSING"
     else:
         # Create table if missing
+        init_status = "FOOD_COOKING" if approval_status in ["APPROVED", "AUTO"] else "OCCUPIED_BROWSING"
         table = Table(
             id=table_id,
             tenant_id=tenant_id,
             label=f"Table {table_id}",
             capacity=4,
             is_occupied=True,
-            status="FOOD_COOKING",
+            status=init_status,
         )
         db.add(table)
 
@@ -209,41 +205,42 @@ async def create_order(
     )
     order = result.scalar_one()
 
-    # KOT Phase 4: TableSession & KOT Engine Trigger
-    try:
-        if order.table_id:
-            sess_stmt = select(TableSession).where(
-                TableSession.table_id == order.table_id,
-                TableSession.paid_at.is_(None),
-            ).order_by(TableSession.seated_at.desc()).limit(1)
-            sess_res = await db.execute(sess_stmt)
-            session = sess_res.scalar_one_or_none()
-            now_utc = datetime.now(timezone.utc)
-            if not session:
-                session = TableSession(
-                    tenant_id=order.tenant_id,
-                    table_id=order.table_id,
-                    seated_at=now_utc,
-                    first_order_at=now_utc,
-                )
-                db.add(session)
-                await db.flush()
-            elif not session.first_order_at:
-                session.first_order_at = now_utc
+    # KOT Phase 4: TableSession & KOT Engine Trigger (Only if approved or auto-approved)
+    if approval_status in ["APPROVED", "AUTO"]:
+        try:
+            if order.table_id:
+                sess_stmt = select(TableSession).where(
+                    TableSession.table_id == order.table_id,
+                    TableSession.paid_at.is_(None),
+                ).order_by(TableSession.seated_at.desc()).limit(1)
+                sess_res = await db.execute(sess_stmt)
+                session = sess_res.scalar_one_or_none()
+                now_utc = datetime.now(timezone.utc)
+                if not session:
+                    session = TableSession(
+                        tenant_id=order.tenant_id,
+                        table_id=order.table_id,
+                        seated_at=now_utc,
+                        first_order_at=now_utc,
+                    )
+                    db.add(session)
+                    await db.flush()
+                elif not session.first_order_at:
+                    session.first_order_at = now_utc
 
-            order.table_session_id = session.id
-            await db.commit()
+                order.table_session_id = session.id
+                await db.commit()
 
-        redis = await get_redis_client()
-        await kot_engine.place_order(
-            db=db,
-            order_id=order.id,
-            tenant_id=order.tenant_id,
-            redis_client=redis,
-        )
-    except Exception as e:
-        # Resilient logging - order is safe even if KOT engine encounters soft warning
-        pass
+            redis = await get_redis_client()
+            await kot_engine.place_order(
+                db=db,
+                order_id=order.id,
+                tenant_id=order.tenant_id,
+                redis_client=redis,
+            )
+        except Exception as e:
+            # Resilient logging - order is safe even if KOT engine encounters soft warning
+            pass
 
     return order
 
@@ -268,7 +265,7 @@ async def append_items(
     if order is None:
         raise ValueError("Order not found")
 
-    # Fetch dishes
+    # Fetch dishes strictly scoped to this restaurant tenant
     dish_ids = []
     for item in items:
         raw_id = item["dish_id"]
@@ -280,13 +277,11 @@ async def append_items(
         elif isinstance(raw_id, uuid.UUID):
             dish_ids.append(raw_id)
 
-    res = await db.execute(select(Dish).where(Dish.id.in_(dish_ids))) if dish_ids else None
+    res = await db.execute(
+        select(Dish).where(Dish.id.in_(dish_ids), Dish.tenant_id == order.tenant_id)
+    ) if dish_ids else None
     existing_dishes = res.scalars().all() if res else []
     dishes_map: dict[uuid.UUID, Dish] = {d.id: d for d in existing_dishes}
-
-    all_dishes_res = await db.execute(select(Dish).limit(10))
-    all_available_dishes = all_dishes_res.scalars().all()
-    default_dish = all_available_dishes[0] if all_available_dishes else None
 
     additional_amount = Decimal("0.00")
     additional_items_count = 0
@@ -303,19 +298,9 @@ async def append_items(
         elif isinstance(raw_id, uuid.UUID):
             parsed_id = raw_id
 
-        dish = dishes_map.get(parsed_id) if parsed_id else default_dish
-
+        dish = dishes_map.get(parsed_id) if parsed_id else None
         if dish is None:
-            dish = Dish(
-                id=uuid.uuid4(),
-                name="Chef Special Addon",
-                category="Starters",
-                price=Decimal("120.00"),
-                is_available=True,
-                base_prep_time_min=10,
-            )
-            db.add(dish)
-            await db.flush()
+            raise ValueError(f"Dish '{raw_id}' does not exist or does not belong to this restaurant.")
 
         qty = item.get("quantity", 1)
         subtotal = dish.price * qty
@@ -384,19 +369,23 @@ async def get_order_with_items(db: AsyncSession, order_id: uuid.UUID) -> Order |
     return result.scalar_one_or_none()
 
 
-async def get_active_order_by_table(db: AsyncSession, table_id: int) -> Order | None:
-    """Find latest active order for a given table_id."""
-    result = await db.execute(
+async def get_active_order_by_table(
+    db: AsyncSession, table_id: int, tenant_id: uuid.UUID | str | None = None
+) -> Order | None:
+    """Find latest active order for a given table_id strictly scoped to tenant."""
+    stmt = (
         select(Order)
         .options(selectinload(Order.items).selectinload(OrderItem.dish))
         .where(
             Order.table_id == table_id,
-            Order.status.in_(["CONFIRMED", "COOKING", "READY", "SERVED"])
+            Order.status.in_(["CONFIRMED", "COOKING", "READY", "SERVED"]),
         )
-        .order_by(Order.created_at.desc())
-        .limit(1)
-        .execution_options(populate_existing=True)
     )
+    if tenant_id:
+        stmt = stmt.where(Order.tenant_id == tenant_id)
+    stmt = stmt.order_by(Order.created_at.desc()).limit(1).execution_options(populate_existing=True)
+
+    result = await db.execute(stmt)
     latest_order = result.scalar_one_or_none()
     if not latest_order:
         return None
@@ -453,5 +442,128 @@ async def update_order_status(
     await db.commit()
     res_order = await get_order_with_items(db, order.id)
     return res_order or order
+
+
+async def approve_order(
+    db: AsyncSession,
+    order_id: uuid.UUID,
+    staff_id: uuid.UUID | None = None,
+) -> Order:
+    """
+    Staff / Waiter approves a PENDING order (Waiter Eye Gate).
+    Sets approval_status -> APPROVED, table -> FOOD_COOKING, and fires KOT engine.
+    """
+    result = await db.execute(
+        select(Order)
+        .options(selectinload(Order.items).selectinload(OrderItem.dish))
+        .where(Order.id == order_id)
+    )
+    order = result.scalar_one_or_none()
+    if not order:
+        raise ValueError("Order not found")
+
+    order.approval_status = "APPROVED"
+    if staff_id:
+        order.approved_by_staff_id = staff_id
+
+    # Advance table status to FOOD_COOKING
+    if order.table_id:
+        tbl_res = await db.execute(select(Table).where(Table.id == order.table_id))
+        table = tbl_res.scalar_one_or_none()
+        if table:
+            table.is_occupied = True
+            table.status = "FOOD_COOKING"
+
+    # Ensure TableSession and trigger KOT engine
+    try:
+        if order.table_id:
+            sess_stmt = select(TableSession).where(
+                TableSession.table_id == order.table_id,
+                TableSession.paid_at.is_(None),
+            ).order_by(TableSession.seated_at.desc()).limit(1)
+            sess_res = await db.execute(sess_stmt)
+            session = sess_res.scalar_one_or_none()
+            now_utc = datetime.now(timezone.utc)
+            if not session:
+                session = TableSession(
+                    tenant_id=order.tenant_id,
+                    table_id=order.table_id,
+                    seated_at=now_utc,
+                    first_order_at=now_utc,
+                )
+                db.add(session)
+                await db.flush()
+            elif not session.first_order_at:
+                session.first_order_at = now_utc
+
+            order.table_session_id = session.id
+
+        await db.commit()
+
+        redis = await get_redis_client()
+        await kot_engine.place_order(
+            db=db,
+            order_id=order.id,
+            tenant_id=order.tenant_id,
+            redis_client=redis,
+        )
+    except Exception:
+        await db.commit()
+
+    return await get_order_with_items(db, order.id) or order
+
+
+async def reject_order(
+    db: AsyncSession,
+    order_id: uuid.UUID,
+    staff_id: uuid.UUID | None = None,
+    reject_reason: str = "EMPTY_TABLE",
+) -> Order:
+    """
+    Staff / Waiter rejects a PENDING order (Empty table, prank detected, out of stock).
+    Sets approval_status -> REJECTED, status -> CANCELLED, records reject_reason.
+    """
+    result = await db.execute(
+        select(Order)
+        .options(selectinload(Order.items).selectinload(OrderItem.dish))
+        .where(Order.id == order_id)
+    )
+    order = result.scalar_one_or_none()
+    if not order:
+        raise ValueError("Order not found")
+
+    old_status = order.status
+    order.approval_status = "REJECTED"
+    order.status = "CANCELLED"
+    order.reject_reason = reject_reason
+    if staff_id:
+        order.approved_by_staff_id = staff_id
+
+    db.add(OrderStatusLog(
+        order_id=order.id,
+        old_status=old_status,
+        new_status="CANCELLED",
+        changed_by="staff_rejection",
+    ))
+
+    # If no other active orders at this table, reset table status
+    if order.table_id:
+        other_active = await db.execute(
+            select(Order).where(
+                Order.table_id == order.table_id,
+                Order.id != order.id,
+                Order.status.in_(["CONFIRMED", "COOKING", "READY"]),
+                Order.approval_status.in_(["APPROVED", "AUTO"]),
+            )
+        )
+        if not other_active.scalar_one_or_none():
+            tbl_res = await db.execute(select(Table).where(Table.id == order.table_id))
+            table = tbl_res.scalar_one_or_none()
+            if table:
+                table.status = "EMPTY"
+                table.is_occupied = False
+
+    await db.commit()
+    return await get_order_with_items(db, order.id) or order
 
 

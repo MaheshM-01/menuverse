@@ -247,6 +247,80 @@ app.include_router(kot_router, prefix=API_PREFIX)      # /api/v1/kot       # /ap
 
 
 # ---------- WebSocket Endpoints ----------
+# 1. Tenant-Isolated WebSocket Endpoints
+@app.websocket("/ws/{tenant_slug}/kitchen")
+async def ws_tenant_kitchen(websocket: WebSocket, tenant_slug: str):
+    """Kitchen WebSocket — isolated to a single restaurant."""
+    from app.db.session import async_session_factory
+    from app.db.models import Tenant
+    from sqlalchemy import select
+    async with async_session_factory() as session:
+        t_res = await session.execute(select(Tenant.id).where(Tenant.slug == tenant_slug))
+        tenant_id = t_res.scalar_one_or_none()
+    channel = f"ws:{str(tenant_id) if tenant_id else tenant_slug}:kitchen"
+    await ws_manager.connect(websocket, channel, settings.REDIS_URL)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        ws_manager.disconnect(websocket, channel)
+
+
+@app.websocket("/ws/{tenant_slug}/admin/crowd")
+async def ws_tenant_admin_crowd(websocket: WebSocket, tenant_slug: str):
+    """Admin WebSocket — isolated floor plan & crowd control updates."""
+    from app.db.session import async_session_factory
+    from app.db.models import Tenant
+    from sqlalchemy import select
+    async with async_session_factory() as session:
+        t_res = await session.execute(select(Tenant.id).where(Tenant.slug == tenant_slug))
+        tenant_id = t_res.scalar_one_or_none()
+    channel = f"ws:{str(tenant_id) if tenant_id else tenant_slug}:admin/crowd"
+    await ws_manager.connect(websocket, channel, settings.REDIS_URL)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        ws_manager.disconnect(websocket, channel)
+
+
+@app.websocket("/ws/{tenant_slug}/table/{table_id}")
+async def ws_tenant_table(websocket: WebSocket, tenant_slug: str, table_id: int):
+    """Per-table WebSocket — isolated customer order tracking."""
+    from app.db.session import async_session_factory
+    from app.db.models import Tenant
+    from sqlalchemy import select
+    async with async_session_factory() as session:
+        t_res = await session.execute(select(Tenant.id).where(Tenant.slug == tenant_slug))
+        tenant_id = t_res.scalar_one_or_none()
+    channel = f"ws:{str(tenant_id) if tenant_id else tenant_slug}:table:{table_id}"
+    await ws_manager.connect(websocket, channel, settings.REDIS_URL)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        ws_manager.disconnect(websocket, channel)
+
+
+@app.websocket("/ws/{tenant_slug}/kds/{station}")
+async def ws_tenant_kds_station(websocket: WebSocket, tenant_slug: str, station: str):
+    """KDS station WebSocket — isolated order feed per kitchen station for a restaurant."""
+    from app.db.session import async_session_factory
+    from app.db.models import Tenant
+    from sqlalchemy import select
+    async with async_session_factory() as session:
+        t_res = await session.execute(select(Tenant.id).where(Tenant.slug == tenant_slug))
+        tenant_id = t_res.scalar_one_or_none()
+    channel = f"ws:{str(tenant_id) if tenant_id else tenant_slug}:kds:{station}"
+    await ws_manager.connect(websocket, channel, settings.REDIS_URL)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        ws_manager.disconnect(websocket, channel)
+
+
+# 2. Legacy Global WebSocket Endpoints (Backwards Compatibility)
 @app.websocket("/ws/table/{table_id}")
 async def ws_table(websocket: WebSocket, table_id: int):
     """Per-table WebSocket — customer order tracking."""
@@ -261,7 +335,7 @@ async def ws_table(websocket: WebSocket, table_id: int):
 
 @app.websocket("/ws/kitchen")
 async def ws_kitchen(websocket: WebSocket):
-    """Kitchen WebSocket — chef kanban feed (all tables)."""
+    """Kitchen WebSocket — chef kanban feed."""
     channel = "ws:kitchen"
     await ws_manager.connect(websocket, channel, settings.REDIS_URL)
     try:

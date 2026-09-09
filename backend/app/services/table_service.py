@@ -149,10 +149,13 @@ async def transition_table(
         table.is_occupied = True
         table.occupied_since = datetime.now(timezone.utc)
     elif new_status == "EMPTY":
+        import secrets
         table.is_occupied = False
         table.current_customer_id = None
         table.occupied_since = None
         table.cleaning_until = None
+        table.current_pin = f"{secrets.randbelow(9000) + 1000}"
+        table.pin_updated_at = datetime.now(timezone.utc)
 
     await db.flush()
     return table
@@ -160,6 +163,7 @@ async def transition_table(
 
 async def clear_table(db: AsyncSession, table_id: int) -> Table:
     """Manager clears a table back to EMPTY from any state (Audit Gap B5)."""
+    import secrets
     result = await db.execute(select(Table).where(Table.id == table_id))
     table = result.scalar_one_or_none()
     if table is None:
@@ -170,6 +174,8 @@ async def clear_table(db: AsyncSession, table_id: int) -> Table:
     table.current_customer_id = None
     table.occupied_since = None
     table.cleaning_until = None
+    table.current_pin = f"{secrets.randbelow(9000) + 1000}"
+    table.pin_updated_at = datetime.now(timezone.utc)
 
     # Close any lingering active sessions for this table
     from sqlalchemy import update
@@ -186,7 +192,7 @@ async def clear_table(db: AsyncSession, table_id: int) -> Table:
         update(Order)
         .where(
             Order.table_id == table_id,
-            Order.status.in_(["CONFIRMED", "COOKING", "READY"]),
+            Order.status.in_(["CONFIRMED", "COOKING", "READY", "SERVED"]),
         )
         .values(status="CANCELLED")
     )
@@ -257,9 +263,12 @@ async def get_floor_plan(db: AsyncSession, tenant_id: uuid.UUID | None = None) -
     return floor_plan
 
 
-async def list_tables(db: AsyncSession) -> list[Table]:
-    """Fetch all tables with self-healing persistent state reconciliation."""
+async def list_tables(db: AsyncSession, tenant_id: uuid.UUID | None = None) -> list[Table]:
+    """Fetch tables with self-healing persistent state reconciliation and tenant isolation."""
     from app.services.table_turnover_service import table_turnover_service
     await table_turnover_service.reconcile_expired_turnovers(db)
-    res = await db.execute(select(Table).order_by(Table.id))
+    stmt = select(Table)
+    if tenant_id:
+        stmt = stmt.where(Table.tenant_id == tenant_id)
+    res = await db.execute(stmt.order_by(Table.id))
     return list(res.scalars().all())

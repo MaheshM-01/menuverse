@@ -22,9 +22,9 @@ async def toggle_rush_mode(
     redis=Depends(get_redis),
     admin: Admin = Depends(get_current_admin),
 ):
-    """Activate/deactivate Rush Mode — adds buffer minutes to all ETAs."""
+    """Activate/deactivate Rush Mode for this restaurant — adds buffer minutes to all ETAs."""
     result = await crowd_service.toggle_rush_mode(
-        redis, enabled=body.enabled, buffer_min=body.buffer_min
+        redis, enabled=body.enabled, buffer_min=body.buffer_min, tenant_id=admin.tenant_id
     )
     return result
 
@@ -35,8 +35,8 @@ async def pause_orders(
     redis=Depends(get_redis),
     admin: Admin = Depends(get_current_admin),
 ):
-    """Pause incoming orders for N minutes (TTL-based)."""
-    result = await crowd_service.pause_orders(redis, body.duration_min)
+    """Pause incoming orders for N minutes for this restaurant (TTL-based)."""
+    result = await crowd_service.pause_orders(redis, body.duration_min, tenant_id=admin.tenant_id)
     return result
 
 
@@ -45,8 +45,8 @@ async def get_crowd_status(
     redis=Depends(get_redis),
     admin: Admin = Depends(get_current_admin),
 ):
-    """Get current rush mode and order pause status."""
-    return await crowd_service.get_crowd_status(redis)
+    """Get current rush mode and order pause status for this restaurant."""
+    return await crowd_service.get_crowd_status(redis, tenant_id=admin.tenant_id)
 
 
 @router.get("/floor-plan", response_model=FloorPlanResponse)
@@ -54,8 +54,8 @@ async def get_floor_plan(
     db: AsyncSession = Depends(get_db),
     admin: Admin = Depends(get_current_admin),
 ):
-    """Return all tables with real-time color-coded statuses."""
-    tables_data = await table_service.get_floor_plan(db)
+    """Return this restaurant's tables with real-time color-coded statuses."""
+    tables_data = await table_service.get_floor_plan(db, tenant_id=admin.tenant_id)
     table_responses = [TableStatusResponse(**t) for t in tables_data]
 
     occupied = sum(1 for t in table_responses if t.is_occupied)
@@ -72,6 +72,6 @@ async def get_station_loads(
     db: AsyncSession = Depends(get_db),
     admin: Admin = Depends(get_current_admin),
 ):
-    """Return active item counts per kitchen station (category)."""
-    loads = await crowd_service.get_station_loads(db)
+    """Return active item counts per kitchen station (category) for this restaurant."""
+    loads = await crowd_service.get_station_loads(db, tenant_id=admin.tenant_id)
     return {"stations": loads}

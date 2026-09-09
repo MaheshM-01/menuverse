@@ -32,7 +32,7 @@ class KOTWebSocketManager:
         self.rooms: dict[str, set[WebSocket]] = defaultdict(set)
         self._pubsub_tasks: dict[str, asyncio.Task] = {}
 
-    async def connect(self, ws: WebSocket, room_name: str):
+    async def connect(self, ws: WebSocket, room_name: str, redis_url: str | None = None):
         await ws.accept()
         self.rooms[room_name].add(ws)
         logger.info("Client connected to room %s (total: %d)", room_name, len(self.rooms[room_name]))

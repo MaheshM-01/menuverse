@@ -42,7 +42,12 @@ export default function TenantLandingPage() {
         if (qrToken) {
           const sig = new URLSearchParams(window.location.search).get("sig") || undefined;
           try {
-            const qrData = await tableApi.resolveQr(qrToken, sig);
+            const qrData = (await tableApi.resolveQr(qrToken, sig)) as {
+              table_id: number;
+              label?: string;
+              tenant_slug?: string;
+              tenant_name?: string;
+            };
             if (isMounted) {
               setResolvedTable({ id: qrData.table_id, label: qrData.label || `Table ${qrData.table_id}` });
               if (qrData.tenant_slug && (!slug || slug === "default")) {

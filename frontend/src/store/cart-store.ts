@@ -16,10 +16,12 @@ export interface CartItem {
 }
 
 interface CartState {
+  tenant_slug: string | null;
   items: CartItem[];
   running_total: number;
 
-  addItem: (item: Omit<CartItem, "quantity">) => void;
+  setTenantSlug: (slug: string) => void;
+  addItem: (item: Omit<CartItem, "quantity">, tenantSlug?: string) => void;
   removeItem: (dishId: string) => void;
   updateQuantity: (dishId: string, quantity: number) => void;
   updateNotes: (dishId: string, notes: string) => void;
@@ -29,11 +31,32 @@ interface CartState {
 export const useCartStore = create<CartState>()(
   persist(
     (set, get) => ({
+      tenant_slug: null,
       items: [],
       running_total: 0,
 
-      addItem: (item) => {
-        const { items } = get();
+      setTenantSlug: (slug: string) => {
+        const currentSlug = get().tenant_slug;
+        if (currentSlug && currentSlug !== slug) {
+          // Changed tenant — clear cart to prevent cross-tenant ordering bleed
+          set({ tenant_slug: slug, items: [], running_total: 0 });
+        } else {
+          set({ tenant_slug: slug });
+        }
+      },
+
+      addItem: (item, tenantSlug) => {
+        const { items, tenant_slug: currentSlug } = get();
+
+        // If a tenantSlug is specified and differs from current tenant, reset cart
+        if (tenantSlug && currentSlug && currentSlug !== tenantSlug) {
+          const updated = [{ ...item, quantity: 1 }];
+          const total = item.price;
+          set({ tenant_slug: tenantSlug, items: updated, running_total: total });
+          return;
+        }
+
+        const effectiveSlug = tenantSlug || currentSlug;
         const existing = items.find((i) => i.dish_id === item.dish_id);
         let updated: CartItem[];
 
@@ -48,7 +71,7 @@ export const useCartStore = create<CartState>()(
         }
 
         const total = updated.reduce((sum, i) => sum + i.price * i.quantity, 0);
-        set({ items: updated, running_total: total });
+        set({ tenant_slug: effectiveSlug, items: updated, running_total: total });
       },
 
       removeItem: (dishId) => {

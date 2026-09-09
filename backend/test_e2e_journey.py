@@ -30,7 +30,7 @@ async def run_e2e_test():
     print(" [START] STARTING FULL END-TO-END RESTAURANT AI BACKEND TEST SUITE")
     print("=" * 70 + "\n")
 
-    async with httpx.AsyncClient(base_url=BASE_URL, timeout=15.0) as client:
+    async with httpx.AsyncClient(base_url=BASE_URL, headers={"X-Tenant-Slug": "hot-chill-resto"}, timeout=15.0) as client:
         # 0. Health Check
         print("[TEST 0] Checking System Health & Model In-Memory State...")
         res = await client.get("/health")
@@ -70,6 +70,22 @@ async def run_e2e_test():
         assert t4["status"] == "OCCUPIED_BROWSING" and t4["is_occupied"] is True
         print(f"  [OK] Manager Floor Plan verified: Table 4 is OCCUPIED_BROWSING (Customer: {t4['current_customer_name']})\n")
 
+        # Table PIN Verification (Server-Signed Token issuance)
+        print("[TEST 3.1] Customer Enters Table 4 PIN printed on standee...")
+        t4_live = await client.get("/api/v1/admin/tables/4/live", headers=headers)
+        assert t4_live.status_code == 200, f"Table live failed: {t4_live.text}"
+        t4_pin = t4_live.json().get("current_pin")
+        assert t4_pin, "Admin should be able to see current_pin"
+        pin_res = await client.post("/api/v1/customers/table/verify-pin", json={
+            "table_id": 4,
+            "pin": t4_pin,
+            "session_token": session_token,
+        })
+        assert pin_res.status_code == 200, f"PIN verify failed: {pin_res.text}"
+        pin_token = pin_res.json()["pin_token"]
+        cust_headers = {"X-Table-PIN-Token": pin_token, "X-Session-Token": session_token}
+        print(f"  [OK] Table PIN Verified: Token={pin_token[:16]}... (Expires in {pin_res.json()['expires_in']}s)\n")
+
         # 4. Menu Retrieval
         print("[TEST 4] Fetching Full Menu with Macros & Tags...")
         menu_res = await client.get("/api/v1/menu")
@@ -106,13 +122,18 @@ async def run_e2e_test():
                 {"dish_id": chicken_65["id"], "quantity": 1, "special_notes": "Extra crispy"},
             ],
             "notes": "Please serve with extra lemon",
-        })
+        }, headers=cust_headers)
         assert checkout_res.status_code == 201, f"Checkout failed: {checkout_res.text}"
         order_data = checkout_res.json()
         order_id = order_data["id"]
         print(f"  [OK] Order Created: {order_id}")
         print(f"  [OK] Total Bill: Rs.{order_data['total_amount']} | Batch: {order_data['batch_number']}")
         print(f"  [AI] Predicted Wait-Time ETA: {order_data['ai_predicted_eta_min']} Minutes!")
+
+        # Staff Waiter Eye Gate: Staff approves first order
+        approve_res = await client.post(f"/api/v1/orders/{order_id}/approve", headers=headers)
+        assert approve_res.status_code == 200, f"Approve failed: {approve_res.text}"
+        print(f"  [OK] Waiter Eye Gate Approved: Order {order_id} -> Table 4 FOOD_COOKING")
 
         # Verify Table is FOOD_COOKING
         fp_res = await client.get("/api/v1/admin/crowd/floor-plan", headers=headers)
@@ -127,7 +148,7 @@ async def run_e2e_test():
             "items": [
                 {"dish_id": dessert["id"], "quantity": 2, "special_notes": "Serve after food"},
             ],
-        })
+        }, headers=cust_headers)
         assert append_res.status_code == 200, f"Append items failed: {append_res.text}"
         appended_order = append_res.json()
         print(f"  [OK] Running Bill Updated on SAME order_id: {order_id}")

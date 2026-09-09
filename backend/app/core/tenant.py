@@ -135,19 +135,31 @@ async def resolve_tenant_from_request(
         if tenant:
             return tenant
 
-    # 7. Primary active restaurant fallback (Hot & Chill Resto)
-    primary_res = await db.execute(
-        select(Tenant).where(Tenant.slug == "hot-chill-resto", Tenant.is_active == True)
-    )
-    primary_tenant = primary_res.scalar_one_or_none()
-    if primary_tenant:
-        return primary_tenant
+    # 7. Query parameters: ?tenant_slug=xxx or ?tenant_id=xxx
+    qp_slug = request.query_params.get("tenant_slug")
+    if qp_slug:
+        result = await db.execute(
+            select(Tenant).where(Tenant.slug == qp_slug, Tenant.is_active == True)
+        )
+        tenant = result.scalar_one_or_none()
+        if tenant:
+            return tenant
 
-    # Any active restaurant fallback
-    fallback_res = await db.execute(
-        select(Tenant).where(Tenant.is_active == True).limit(1)
-    )
-    return fallback_res.scalar_one_or_none()
+    qp_tid = request.query_params.get("tenant_id")
+    if qp_tid:
+        try:
+            tid = uuid.UUID(qp_tid)
+            result = await db.execute(
+                select(Tenant).where(Tenant.id == tid, Tenant.is_active == True)
+            )
+            tenant = result.scalar_one_or_none()
+            if tenant:
+                return tenant
+        except (ValueError, Exception):
+            pass
+
+    # No silent fallbacks: strict isolation requires explicit tenant context
+    return None
 
 
 # ---------------------------------------------------------------------------

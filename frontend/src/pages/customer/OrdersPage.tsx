@@ -136,6 +136,21 @@ export default function OrdersPage() {
   // WebSocket for real-time updates
   const handleWSMessage = useCallback(
     (event: WSEvent) => {
+      if (event.event === "order_approved") {
+        setTrackData((prev) => (prev ? { ...prev, approval_status: "APPROVED" } : null));
+        updateStatus("CONFIRMED");
+        if (event.eta) {
+          setEtaCountdown(event.eta as number);
+        }
+      }
+
+      if (event.event === "order_rejected") {
+        setTrackData((prev) =>
+          prev ? { ...prev, approval_status: "REJECTED", status: "CANCELLED", reject_reason: (event as any).reason } : null
+        );
+        updateStatus("CANCELLED" as any);
+      }
+
       if (event.event === "status_update" || event.event === "order_confirmed") {
         const newStatus = event.status as string;
         updateStatus(newStatus as "CONFIRMED" | "COOKING" | "READY" | "SERVED");
@@ -248,6 +263,90 @@ export default function OrdersPage() {
             </div>
             <div style={{ fontSize: "0.75rem", fontWeight: 800 }}>
               ~{displayEtaMin} mins left
+            </div>
+          </div>
+        </motion.div>
+      )}
+
+      {/* Waiter Eye Gate Status Banner */}
+      {trackData?.approval_status === "PENDING" && (
+        <motion.div
+          initial={{ opacity: 0, scale: 0.96 }}
+          animate={{ opacity: 1, scale: 1 }}
+          style={{
+            background: "linear-gradient(135deg, #FFFBEB, #FEF3C7)",
+            border: "1.5px solid #F59E0B",
+            borderRadius: "16px",
+            padding: "1rem",
+            display: "flex",
+            alignItems: "center",
+            gap: "0.85rem",
+            boxShadow: "0 4px 12px rgba(245, 158, 11, 0.12)",
+          }}
+        >
+          <div
+            style={{
+              width: "40px",
+              height: "40px",
+              borderRadius: "12px",
+              background: "rgba(245, 158, 11, 0.18)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              color: "#D97706",
+              flexShrink: 0,
+            }}
+          >
+            <Clock size={22} className="animate-spin" style={{ animationDuration: "4s" }} />
+          </div>
+          <div>
+            <div style={{ fontSize: "0.85rem", fontWeight: 800, color: "#92400E" }}>
+              Awaiting Waiter 1-Tap Confirmation
+            </div>
+            <div style={{ fontSize: "0.75rem", color: "#B45309", marginTop: "2px", lineHeight: "1.2" }}>
+              Our server will glance at your table to confirm. Cooking begins right after!
+            </div>
+          </div>
+        </motion.div>
+      )}
+
+      {trackData?.approval_status === "REJECTED" && (
+        <motion.div
+          initial={{ opacity: 0, scale: 0.96 }}
+          animate={{ opacity: 1, scale: 1 }}
+          style={{
+            background: "linear-gradient(135deg, #FEF2F2, #FEE2E2)",
+            border: "1.5px solid #EF4444",
+            borderRadius: "16px",
+            padding: "1rem",
+            display: "flex",
+            alignItems: "center",
+            gap: "0.85rem",
+          }}
+        >
+          <div
+            style={{
+              width: "40px",
+              height: "40px",
+              borderRadius: "12px",
+              background: "rgba(239, 68, 68, 0.18)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              color: "#DC2626",
+              flexShrink: 0,
+            }}
+          >
+            <UtensilsCrossed size={22} />
+          </div>
+          <div>
+            <div style={{ fontSize: "0.85rem", fontWeight: 800, color: "#991B1B" }}>
+              Order Not Confirmed
+            </div>
+            <div style={{ fontSize: "0.75rem", color: "#B91C1C", marginTop: "2px" }}>
+              {trackData.reject_reason === "EMPTY_TABLE"
+                ? "Table appeared empty or unoccupied. Please alert your server."
+                : "One or more items became unavailable. Please speak with your server."}
             </div>
           </div>
         </motion.div>

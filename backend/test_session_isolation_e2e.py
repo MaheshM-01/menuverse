@@ -26,7 +26,7 @@ async def run_isolation_e2e():
     print(" [START] TWO-DINER TABLE 4 SESSION & BILL ISOLATION E2E TEST")
     print("=" * 75 + "\n")
 
-    async with httpx.AsyncClient(base_url=BASE_URL, timeout=15.0) as client:
+    async with httpx.AsyncClient(base_url=BASE_URL, headers={"X-Tenant-Slug": "hot-chill-resto"}, timeout=15.0) as client:
         # 0. Health check
         print("[STEP 0] Checking System Health...")
         health = await client.get("/health")
@@ -49,10 +49,11 @@ async def run_isolation_e2e():
 
         # 3. Diner A registers at Table 4
         dev_a = f"dev-anand-{uuid.uuid4().hex[:6]}"
+        phone_a = f"98{uuid.uuid4().int % 100000000:08d}"
         print(f"[STEP 3] Diner A (Anand) joins Table 4 [device: {dev_a}]...")
         reg_a = await client.post("/api/v1/customers/register", json={
             "name": "Anand Kumar",
-            "phone": "9876543210",
+            "phone": phone_a,
             "table_id": 4,
             "device_token": dev_a,
         })
@@ -65,10 +66,11 @@ async def run_isolation_e2e():
 
         # 4. Diner B registers at the SAME physical Table 4
         dev_b = f"dev-priya-{uuid.uuid4().hex[:6]}"
+        phone_b = f"98{uuid.uuid4().int % 100000000:08d}"
         print(f"[STEP 4] Diner B (Priya) joins Table 4 [device: {dev_b}]...")
         reg_b = await client.post("/api/v1/customers/register", json={
             "name": "Priya Sharma",
-            "phone": "9876543211",
+            "phone": phone_b,
             "table_id": 4,
             "device_token": dev_b,
         })
@@ -93,6 +95,30 @@ async def run_isolation_e2e():
         assert t4["active_sessions_count"] == 2, f"Expected 2 active sessions, got {t4['active_sessions_count']}"
         print(f"  [OK] Table 4 Floor Plan: Status={t4['status']} | Active Sessions={t4['active_sessions_count']}\n")
 
+        # 5.1 Both diners verify Table 4 PIN from standee
+        print("[STEP 5.1] Diners verify Table 4 PIN printed on standee...")
+        t4_live = await client.get("/api/v1/admin/tables/4/live", headers=headers)
+        assert t4_live.status_code == 200
+        t4_pin = t4_live.json().get("current_pin")
+        assert t4_pin, "Admin should see current_pin"
+
+        pin_a_res = await client.post("/api/v1/customers/table/verify-pin", json={
+            "table_id": 4,
+            "pin": t4_pin,
+            "session_token": token_a,
+        })
+        assert pin_a_res.status_code == 200
+        headers_a["X-Table-PIN-Token"] = pin_a_res.json()["pin_token"]
+
+        pin_b_res = await client.post("/api/v1/customers/table/verify-pin", json={
+            "table_id": 4,
+            "pin": t4_pin,
+            "session_token": token_b,
+        })
+        assert pin_b_res.status_code == 200
+        headers_b["X-Table-PIN-Token"] = pin_b_res.json()["pin_token"]
+        print("  [OK] Both diners verified Table 4 PIN and obtained valid HMAC tokens.\n")
+
         # 6. Fetch Menu to select dishes
         print("[STEP 6] Fetching Menu for ordering...")
         menu_res = await client.get("/api/v1/menu")
@@ -112,7 +138,7 @@ async def run_isolation_e2e():
             "table_id": 4,
             "items": [{"dish_id": biryani["id"], "quantity": 1, "special_notes": "Extra raita"}],
             "notes": "Diner A order",
-        })
+        }, headers=headers_a)
         assert order_a_res.status_code == 201, f"Order A checkout failed: {order_a_res.text}"
         order_a = order_a_res.json()
         order_a_id = order_a["id"]
@@ -125,7 +151,7 @@ async def run_isolation_e2e():
             "table_id": 4,
             "items": [{"dish_id": dessert["id"], "quantity": 2, "special_notes": "Chilled"}],
             "notes": "Diner B order",
-        })
+        }, headers=headers_b)
         assert order_b_res.status_code == 201, f"Order B checkout failed: {order_b_res.text}"
         order_b = order_b_res.json()
         order_b_id = order_b["id"]
@@ -160,7 +186,8 @@ async def run_isolation_e2e():
         bill_a_res = await client.get("/api/v1/customers/me/bill", headers=headers_a)
         assert bill_a_res.status_code == 200, f"Diner A bill failed: {bill_a_res.text}"
         bill_a = bill_a_res.json()
-        assert bill_a["order_count"] == 1
+        print(f"  [DEBUG] Diner A bill: {bill_a}")
+        assert bill_a["order_count"] == 1, f"Expected order_count 1, got {bill_a.get('order_count')}"
         bill_a_dish_ids = [item["dish_id"] for item in bill_a["items"]]
         assert str(biryani["id"]) in bill_a_dish_ids
         assert str(dessert["id"]) not in bill_a_dish_ids, "BILL LEAK: Diner A's bill includes Diner B's items!"

@@ -47,6 +47,39 @@ class InMemoryPubSub:
         self.channels.clear()
 
 
+class InMemoryPipeline:
+    """In-memory Redis pipeline emulator."""
+
+    def __init__(self, memory_redis: "InMemoryRedis"):
+        self.memory_redis = memory_redis
+        self.commands = []
+
+    def hincrby(self, name: str, key: str, amount: int = 1):
+        self.commands.append(("hincrby", (name, key, amount)))
+        return self
+
+    def incr(self, key: str):
+        self.commands.append(("incr", (key,)))
+        return self
+
+    def set(self, key: str, value: Any, ex: int | None = None):
+        self.commands.append(("set", (key, value, ex)))
+        return self
+
+    def delete(self, *keys: str):
+        self.commands.append(("delete", keys))
+        return self
+
+    async def execute(self):
+        results = []
+        for cmd, args in self.commands:
+            fn = getattr(self.memory_redis, cmd)
+            res = await fn(*args)
+            results.append(res)
+        self.commands.clear()
+        return results
+
+
 class InMemoryRedis:
     """
     In-memory replacement for Redis with Strings, Hashes, ZSETs, Streams, and PubSub.
@@ -139,6 +172,64 @@ class InMemoryRedis:
             self._expires[key] = time.time() + seconds
             return True
         return False
+
+    async def ping(self) -> bool:
+        return True
+
+    async def ttl(self, key: str) -> int:
+        if self._check_expired(key):
+            return -2
+        if (
+            key not in self._store
+            and key not in self._hashes
+            and key not in self._zsets
+            and key not in self._streams
+        ):
+            return -2
+        if key in self._expires:
+            rem = int(self._expires[key] - time.time())
+            return max(rem, 0)
+        return -1
+
+    async def hincrby(self, name: str, key: str, amount: int = 1) -> int:
+        h = self._hashes[name]
+        val = int(h.get(str(key), 0)) + amount
+        h[str(key)] = str(val)
+        return val
+
+    def pipeline(self) -> "InMemoryPipeline":
+        return InMemoryPipeline(self)
+
+    async def eval(self, script: str, numkeys: int, *keys_and_args: Any) -> Any:
+        # Atomic evaluation simulation for OTP verification
+        if "LUA_VERIFY_OTP" in script or "otp_hash" in script or "cjson" in script:
+            if not keys_and_args:
+                return json.dumps({"status": "EXPIRED"})
+            key = str(keys_and_args[0])
+            provided_hash = str(keys_and_args[1]) if len(keys_and_args) > 1 else ""
+            raw = await self.get(key)
+            if not raw:
+                return json.dumps({"status": "EXPIRED"})
+            try:
+                obj = json.loads(raw)
+            except Exception:
+                return json.dumps({"status": "EXPIRED"})
+
+            if obj.get("attempts", 0) >= 3:
+                await self.delete(key)
+                return json.dumps({"status": "LOCKED"})
+
+            if obj.get("otp_hash") != provided_hash:
+                obj["attempts"] = obj.get("attempts", 0) + 1
+                rem_ttl = await self.ttl(key)
+                await self.set(key, json.dumps(obj), ex=max(rem_ttl, 1))
+                return json.dumps({"status": "INVALID", "attempts": obj["attempts"]})
+
+            session_id = obj.get("session_id")
+            await self.delete(key)
+            return json.dumps({"status": "VERIFIED", "session_id": session_id})
+
+        return None
 
     # --- ZSET Methods (KOT Priority Queues) ---
     async def zadd(self, name: str, mapping: dict[str, float], gt: bool = False) -> int:

@@ -31,6 +31,8 @@ class InitiatePaymentRequest(BaseModel):
         None,
         description="Staff-entered transaction reference (for POS swipe / manual UPI)."
     )
+    split_payment: bool = False
+    whatsapp_receipt_requested: bool = False
 
 
 class VerifyPaymentRequest(BaseModel):

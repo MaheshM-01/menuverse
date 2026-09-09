@@ -7,17 +7,18 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import type { WSEvent } from "./types";
-
-const WS_BASE = "ws://localhost:8000/ws";
+import { getApiHost, getCurrentTenantSlug } from "./api";
 
 interface UseWebSocketOptions {
   channel: string; // e.g., "table/4", "kitchen", "admin/crowd"
+  tenantSlug?: string;
   onMessage?: (event: WSEvent) => void;
   enabled?: boolean;
 }
 
 export function useWebSocket({
   channel,
+  tenantSlug,
   onMessage,
   enabled = true,
 }: UseWebSocketOptions) {
@@ -31,7 +32,17 @@ export function useWebSocket({
     if (!enabled || !channel) return;
 
     try {
-      const url = `${WS_BASE}/${channel}`;
+      const rawHost = getApiHost();
+      const wsBase = rawHost.replace(/^http/, "ws") + "/ws";
+      const effectiveTenant = tenantSlug || getCurrentTenantSlug();
+
+      let fullPath = channel.replace(/^\/+/, "");
+      // If we have an effective tenant and channel is not already prefixed by it:
+      if (effectiveTenant && !fullPath.startsWith(`${effectiveTenant}/`)) {
+        fullPath = `${effectiveTenant}/${fullPath}`;
+      }
+
+      const url = `${wsBase}/${fullPath}`;
       const ws = new WebSocket(url);
       wsRef.current = ws;
 
@@ -71,7 +82,7 @@ export function useWebSocket({
     } catch {
       setIsConnected(false);
     }
-  }, [channel, enabled, onMessage]);
+  }, [channel, tenantSlug, enabled, onMessage]);
 
   useEffect(() => {
     connect();

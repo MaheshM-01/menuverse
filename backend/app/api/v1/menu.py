@@ -11,7 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.dependencies import get_current_admin, get_db
-from app.db.models import Admin, Category, Dish, DishAsset, DishNutrition
+from app.core.tenant import get_current_tenant
+from app.db.models import Admin, Category, Dish, DishAsset, DishNutrition, Tenant
 from app.ml.rule_engine import NutritionCalculator
 from app.schemas.menu_schema import (
     CategoryWithDishes,
@@ -31,22 +32,25 @@ nutrition_calc = NutritionCalculator()
 
 # ---------- Public Endpoints ----------
 @router.get("/menu", response_model=MenuResponse)
-async def get_menu(db: AsyncSession = Depends(get_db)):
-    """Return all available dishes grouped by category."""
+async def get_menu(
+    tenant: Tenant = Depends(get_current_tenant),
+    db: AsyncSession = Depends(get_db),
+):
+    """Return all available dishes grouped by category strictly isolated to the current tenant."""
     result = await db.execute(
         select(Category)
         .options(
             selectinload(Category.dishes).selectinload(Dish.assets),
             selectinload(Category.dishes).selectinload(Dish.nutrition),
         )
-        .where(Category.is_active == True)
+        .where(Category.tenant_id == tenant.id, Category.is_active == True)
         .order_by(Category.sort_order)
     )
     categories = result.scalars().unique().all()
 
     cat_list = []
     for cat in categories:
-        available_dishes = [d for d in cat.dishes if d.is_available]
+        available_dishes = [d for d in cat.dishes if d.is_available and d.tenant_id == tenant.id]
         cat_list.append(CategoryWithDishes(
             id=cat.id,
             name=cat.name,
@@ -77,9 +81,10 @@ async def create_dish(
     db: AsyncSession = Depends(get_db),
     admin: Admin = Depends(get_current_admin),
 ):
-    """Create a new dish with auto-calculated nutrition."""
+    """Create a new dish with auto-calculated nutrition and tenant ownership."""
     dish = Dish(
         id=uuid.uuid4(),
+        tenant_id=admin.tenant_id,
         name=body.name,
         description=body.description,
         price=body.price,
@@ -111,7 +116,7 @@ async def create_dish(
     result = await db.execute(
         select(Dish)
         .options(selectinload(Dish.nutrition), selectinload(Dish.assets))
-        .where(Dish.id == dish.id)
+        .where(Dish.id == dish.id, Dish.tenant_id == admin.tenant_id)
     )
     return result.scalar_one()
 
@@ -124,15 +129,15 @@ async def update_dish(
     db: AsyncSession = Depends(get_db),
     admin: Admin = Depends(get_current_admin),
 ):
-    """Update dish details."""
+    """Update dish details with strict tenant ownership check."""
     result = await db.execute(
         select(Dish)
         .options(selectinload(Dish.nutrition), selectinload(Dish.assets))
-        .where(Dish.id == dish_id)
+        .where(Dish.id == dish_id, Dish.tenant_id == admin.tenant_id)
     )
     dish = result.scalar_one_or_none()
     if dish is None:
-        raise HTTPException(status_code=404, detail="Dish not found")
+        raise HTTPException(status_code=404, detail="Dish not found in your restaurant")
 
     update_data = body.model_dump(exclude_unset=True)
     for field, value in update_data.items():
@@ -168,11 +173,11 @@ async def delete_dish(
     db: AsyncSession = Depends(get_db),
     admin: Admin = Depends(get_current_admin),
 ):
-    """Soft-delete a dish (set is_available = false)."""
-    result = await db.execute(select(Dish).where(Dish.id == dish_id))
+    """Soft-delete a dish with strict tenant check (set is_available = false)."""
+    result = await db.execute(select(Dish).where(Dish.id == dish_id, Dish.tenant_id == admin.tenant_id))
     dish = result.scalar_one_or_none()
     if dish is None:
-        raise HTTPException(status_code=404, detail="Dish not found")
+        raise HTTPException(status_code=404, detail="Dish not found in your restaurant")
 
     dish.is_available = False
     await db.flush()

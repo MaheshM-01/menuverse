@@ -32,6 +32,8 @@ import { isOnline } from "../../lib/connectivity";
 import { offlineDB } from "../../lib/offline-db";
 import { refreshPendingCount } from "../../lib/offline-sync";
 import VisualDiningTable from "../../components/VisualDiningTable";
+import { TablePinModal } from "../../components/customer/TablePinModal";
+import { CustomerPhoneOtpModal } from "../../components/customer/CustomerPhoneOtpModal";
 import type {
   OrderResponse,
   RecommendationsRes,
@@ -44,7 +46,7 @@ export default function CartPage() {
   const navigate = useNavigate();
   const { items, running_total, updateQuantity, updateNotes, removeItem } =
     useCartStore();
-  const { customer_id, table_id, tenant_slug, tenant_name, order_mode, setTableId, name } = useSessionStore();
+  const { customer_id, table_id, tenant_slug, tenant_name, order_mode, setTableId, name, is_phone_verified, table_pin_token } = useSessionStore();
   const { active_order_id, setActiveOrderId } = useSessionStore();
   const { setOrder } = useOrderStore();
 
@@ -54,6 +56,9 @@ export default function CartPage() {
   const [expandedNotes, setExpandedNotes] = useState<string | null>(null);
   const [orderPlacingAnimation, setOrderPlacingAnimation] = useState(false);
   const [activeOrderTrack, setActiveOrderTrack] = useState<OrderTrackResponse | null>(null);
+  const [showPinModal, setShowPinModal] = useState(false);
+  const [showOtpModal, setShowOtpModal] = useState(false);
+  const [otpRequiredReason, setOtpRequiredReason] = useState<string | undefined>(undefined);
 
   // Table number input & validation for Just-in-Time Dine-In assignment
   const [tableInput, setTableInput] = useState<string>(table_id ? String(table_id) : "");
@@ -222,6 +227,14 @@ export default function CartPage() {
         activeTableId = 0;
       }
 
+      // Proactive Mobile Phone OTP Gate for Acrylic QR Standees (Master Plan v5.1)
+      if (!is_phone_verified) {
+        setOtpRequiredReason("Please verify your mobile number with a quick 6-digit OTP to place your order.");
+        setShowOtpModal(true);
+        setLoading(false);
+        return;
+      }
+
       // Acquire table lock for Dine-In
       if (activeTableId && activeTableId > 0) {
         try {
@@ -310,6 +323,29 @@ export default function CartPage() {
     } catch (err: unknown) {
       console.error("Order Checkout Error:", err);
       const message = err instanceof Error ? err.message : "Failed to place order";
+
+      if (
+        message.includes("Table PIN") ||
+        message.includes("TABLE_PIN_REQUIRED") ||
+        message.includes("pin token")
+      ) {
+        setShowPinModal(true);
+        setLoading(false);
+        return;
+      }
+
+      if (
+        message.includes("exceeding ₹1,500") ||
+        message.includes("OTP_REQUIRED") ||
+        message.includes("Frequent orders require") ||
+        message.includes("mobile verification")
+      ) {
+        setOtpRequiredReason(message);
+        setShowOtpModal(true);
+        setLoading(false);
+        return;
+      }
+
       setError(message);
       setLoading(false);
     }
@@ -863,6 +899,28 @@ export default function CartPage() {
           </button>
         </div>
       </div>
+
+      {/* Table PIN & Customer OTP Modals */}
+      <TablePinModal
+        isOpen={showPinModal}
+        tableId={table_id || (tableInput ? parseInt(tableInput, 10) : 1)}
+        onClose={() => setShowPinModal(false)}
+        onSuccess={() => {
+          setShowPinModal(false);
+          setTimeout(() => handlePlaceOrder(), 150);
+        }}
+      />
+
+      <CustomerPhoneOtpModal
+        isOpen={showOtpModal}
+        tableId={table_id || (tableInput ? parseInt(tableInput, 10) : 1)}
+        requiredReason={otpRequiredReason}
+        onClose={() => setShowOtpModal(false)}
+        onSuccess={() => {
+          setShowOtpModal(false);
+          setTimeout(() => handlePlaceOrder(), 150);
+        }}
+      />
     </div>
   );
 }

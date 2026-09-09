@@ -17,6 +17,8 @@ class OrderCheckout(BaseModel):
     table_id: int = Field(..., gt=0)
     items: list[OrderItemIn] = Field(..., min_length=1)
     notes: str | None = None
+    qr_mode: str = "DINE"
+    destination: str = ""
 
 
 class OrderAppendItems(BaseModel):
@@ -26,6 +28,10 @@ class OrderAppendItems(BaseModel):
 
 class OrderStatusUpdate(BaseModel):
     new_status: str = Field(..., pattern="^(COOKING|READY|SERVED)$")
+
+
+class OrderRejectIn(BaseModel):
+    reason: str = Field("EMPTY_TABLE", description="Reason for rejection, e.g. EMPTY_TABLE, ITEM_OUT_OF_STOCK, PRANK_SUSPECTED")
 
 
 # ---------- Response Schemas ----------
@@ -46,9 +52,12 @@ class OrderResponse(BaseModel):
     customer_id: uuid.UUID
     table_id: int
     status: str
+    approval_status: str = "APPROVED"
+    reject_reason: str | None = None
     batch_number: int
     total_amount: Decimal
     ai_predicted_eta_min: int | None
+    claim_code: str | None = None
     items: list[OrderItemOut] = []
     created_at: datetime
 
@@ -58,7 +67,10 @@ class OrderResponse(BaseModel):
 class OrderTrackResponse(BaseModel):
     order_id: uuid.UUID
     status: str
+    approval_status: str = "APPROVED"
+    reject_reason: str | None = None
     ai_predicted_eta_min: int | None
+    claim_code: str | None = None
     cooking_started_at: datetime | None
     ready_at: datetime | None
     served_at: datetime | None

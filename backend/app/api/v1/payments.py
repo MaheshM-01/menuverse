@@ -1,5 +1,6 @@
+# -*- coding: utf-8 -*-
 """
-Payment API V3 — Gateway-Agnostic Endpoints.
+Payment API V3 - Gateway-Agnostic Endpoints.
 
 All payment methods (CASH, UPI, CARD, POS_SWIPE, BANK_TRANSFER, WALLET, SPLIT)
 flow through the same endpoints. No gateway-specific routes.
@@ -35,7 +36,7 @@ router = APIRouter(prefix="/payments", tags=["Payments"])
 
 
 # ---------------------------------------------------------------------------
-# 1. Initiate Payment — Customer selects method
+# 1. Initiate Payment - Customer selects method
 # ---------------------------------------------------------------------------
 @router.post("/initiate", response_model=PaymentResponse)
 async def initiate_payment(
@@ -50,6 +51,17 @@ async def initiate_payment(
     Supports: CASH, UPI, CARD, POS_SWIPE, BANK_TRANSFER, WALLET, SPLIT.
     Returns payment record with gateway config (QR, checkout URL, etc.).
     """
+    # Smart Gate: Split payment or WhatsApp receipt requires mobile verification (v4 Plan Component 2)
+    if (body.split_payment or body.payment_method == "SPLIT" or body.whatsapp_receipt_requested):
+        cust_res = await db.execute(select(Customer).where(Customer.id == body.customer_id))
+        cust = cust_res.scalar_one_or_none()
+        if cust and not cust.is_phone_verified:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Split payments and WhatsApp receipts require mobile verification.",
+                headers={"X-Auth-Reason": "OTP_REQUIRED"},
+            )
+
     try:
         payment = await payment_service.initiate_payment(
             db=db,
@@ -78,7 +90,7 @@ async def initiate_payment(
 
 
 # ---------------------------------------------------------------------------
-# 2. Verify Payment — Staff confirms or gateway webhook
+# 2. Verify Payment - Staff confirms or gateway webhook
 # ---------------------------------------------------------------------------
 @router.post("/verify", response_model=PaymentResponse, tags=["Admin Payments"])
 async def verify_payment(
@@ -88,7 +100,7 @@ async def verify_payment(
     admin: Admin = Depends(get_current_admin),
 ):
     """
-    Verify a payment — manager confirms cash/POS/UPI received.
+    Verify a payment - manager confirms cash/POS/UPI received.
     
     For manual payments: Staff clicks 'Verify' after confirming receipt.
     For online payments: Can also be called after webhook verification.
@@ -119,7 +131,7 @@ async def verify_payment(
 
 
 # ---------------------------------------------------------------------------
-# 3. Webhook — Gateway callback (generic)
+# 3. Webhook - Gateway callback (generic)
 # ---------------------------------------------------------------------------
 @router.post("/webhook")
 async def payment_webhook(request: Request, db: AsyncSession = Depends(get_db)):
@@ -141,7 +153,7 @@ async def payment_webhook(request: Request, db: AsyncSession = Depends(get_db)):
 
 
 # ---------------------------------------------------------------------------
-# 4. Refund — Admin initiates refund
+# 4. Refund - Admin initiates refund
 # ---------------------------------------------------------------------------
 @router.post("/refund", response_model=PaymentResponse, tags=["Admin Payments"])
 async def refund_payment(
@@ -184,6 +196,8 @@ class RequestCashBody(BaseModel):
     order_id: uuid.UUID
     customer_id: Optional[uuid.UUID] = None
     idempotency_key: Optional[str] = None
+    split_payment: bool = False
+    whatsapp_receipt_requested: bool = False
 
 
 class VerifyCashBody(BaseModel):
@@ -304,6 +318,15 @@ async def request_cash_payment(
     cust_obj = cust_res.scalar_one_or_none()
     if cust_obj:
         cust_obj.status = "BILL_REQUESTED"
+
+    # Smart Gate: Split payment or WhatsApp receipt requires mobile verification (v4 Plan Component 2)
+    if (body.split_payment or body.whatsapp_receipt_requested):
+        if cust_obj and not cust_obj.is_phone_verified:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Split payments and WhatsApp receipts require mobile verification.",
+                headers={"X-Auth-Reason": "OTP_REQUIRED"},
+            )
 
     try:
         payment = await payment_service.initiate_payment(
@@ -477,7 +500,7 @@ async def get_payment(
 
 
 # ---------------------------------------------------------------------------
-# 6. Get Order Payments — All payments for an order (split support)
+# 6. Get Order Payments - All payments for an order (split support)
 # ---------------------------------------------------------------------------
 @router.get("/order/{order_id}/summary", response_model=PaymentSummaryResponse)
 async def get_order_payments(
@@ -513,7 +536,7 @@ async def day_end_settlement(
     admin: Admin = Depends(get_current_admin),
     tenant: Tenant = Depends(get_current_tenant),
 ):
-    """Generate day-end settlement report — aggregates all payments by method."""
+    """Generate day-end settlement report - aggregates all payments by method."""
     try:
         settlement = await payment_service.generate_day_end_settlement(
             db=db,
@@ -564,7 +587,7 @@ async def get_banking_settings(
     has_webhook = bool(tenant.gateway_webhook_secret_enc)
 
     return {
-        "bank_name": tenant.bank_name or "HDFC Bank — Commercial Branch",
+        "bank_name": tenant.bank_name or "HDFC Bank - Commercial Branch",
         "bank_account_holder": tenant.bank_account_holder or tenant.name,
         "bank_account_number_masked": masked_acc,
         "bank_ifsc": tenant.bank_ifsc or "HDFC0001234",

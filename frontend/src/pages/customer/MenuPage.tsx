@@ -8,6 +8,7 @@
  */
 
 import { useState, useEffect, useRef, useMemo } from "react";
+import { useParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Search,
@@ -106,18 +107,20 @@ export default function MenuPage() {
   const [flyingParticles, setFlyingParticles] = useState<FlyingParticle[]>([]);
 
   const { addItem } = useCartStore();
+  const { slug } = useParams<{ slug: string }>();
   const { tenant_slug, phone_number } = useSessionStore();
+  const activeSlug = slug || tenant_slug || undefined;
   const tabsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     loadMenu();
     fetchCustomerOffers();
-  }, [tenant_slug, phone_number]);
+  }, [activeSlug, phone_number]);
 
   const fetchCustomerOffers = async () => {
-    if (!tenant_slug) return;
+    if (!activeSlug) return;
     try {
-      const url = `${getApiHost()}/api/v1/offers/customer?tenant_slug=${tenant_slug}&customer_phone=${encodeURIComponent(phone_number || "")}`;
+      const url = `${getApiHost()}/api/v1/offers/customer?tenant_slug=${activeSlug}&customer_phone=${encodeURIComponent(phone_number || "")}`;
       const res = await fetch(url).then((r) => r.json());
       setCustomerOffers(res.offers || []);
     } catch (e) {
@@ -129,7 +132,7 @@ export default function MenuPage() {
     setLoading(true);
     setError("");
     try {
-      const data = (await menuApi.getMenu()) as MenuResponse;
+      const data = (await menuApi.getMenu(activeSlug)) as MenuResponse;
       setMenu(data.categories);
       setActiveCategory("all");
     } catch (err: unknown) {

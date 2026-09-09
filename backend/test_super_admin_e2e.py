@@ -5,6 +5,12 @@ Tests all endpoints against the running backend at localhost:8000.
 import asyncio
 import sys
 
+if sys.platform == "win32":
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 try:
     import httpx
 except ImportError:

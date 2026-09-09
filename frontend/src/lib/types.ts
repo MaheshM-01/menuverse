@@ -112,6 +112,8 @@ export interface OrderResponse {
   customer_id: string;
   table_id: number;
   status: OrderStatusType;
+  approval_status?: "PENDING" | "APPROVED" | "AUTO" | "REJECTED" | string;
+  reject_reason?: string | null;
   total_amount: string;
   ai_predicted_eta_min: number | null;
   items: OrderItemResponse[];
@@ -122,6 +124,8 @@ export interface OrderTrackResponse {
   id: string;
   order_id?: string;
   status: OrderStatusType;
+  approval_status?: "PENDING" | "APPROVED" | "AUTO" | "REJECTED" | string;
+  reject_reason?: string | null;
   table_id: number;
   ai_predicted_eta_min: number | null;
   total_amount: string;
