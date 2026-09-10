@@ -1,12 +1,13 @@
 """
 =============================================================================
-MenuKit® Enterprise Document AI & Mandi Invoice Engine (v1.0 Production)
+MenuKit® Enterprise Document AI & Mandi Invoice Engine (v2.0 Production)
 =============================================================================
-Combines battle-tested computer vision preprocessing (OpenCV deskewing,
-adaptive Gaussian binarization, denoising, upscaling), legacy Tamil font
+Combines battle-tested computer vision preprocessing (OpenCV shadow removal
+via morphological background division, deskewing, adaptive Gaussian
+binarization, denoising, gridline suppression, upscaling), legacy Tamil font
 transcoding (Bamini, Shreelipi, TSCII, TAB, TAM), multi-tier layout extraction
-(PyMuPDF vector PDF extraction, local Tesseract OCR fallback), Indian mandi
-regex tokenization, and self-healing math reconciliation.
+(PyMuPDF vector PDF extraction, local Tesseract OCR fallback), universal
+Indian invoice/mandi regex tokenization, and self-healing math reconciliation.
 
 ZERO external API cost and ZERO LLM cost. 100% local execution.
 =============================================================================
@@ -25,7 +26,7 @@ from dataclasses import dataclass, field
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-logger = logging.getLogger("MenuKitDocAI_v1")
+logger = logging.getLogger("MenuKitDocAI_v2")
 
 # Optional / Dynamic Dependencies Setup
 try:
@@ -125,6 +126,7 @@ class ParsedInvoice:
     subtotal: float = 0.0
     tax_amount: float = 0.0
     mandi_cess_or_transport: float = 0.0
+    round_off: float = 0.0
     grand_total: float = 0.0
     math_discrepancy: float = 0.0
     ocr_confidence_score: float = 0.0
@@ -140,6 +142,7 @@ class ParsedInvoice:
             "subtotal": round(self.subtotal, 2),
             "tax_amount": round(self.tax_amount, 2),
             "mandi_cess_or_transport": round(self.mandi_cess_or_transport, 2),
+            "round_off": round(self.round_off, 2),
             "grand_total": round(self.grand_total, 2),
             "math_discrepancy": round(self.math_discrepancy, 2),
             "ocr_confidence_score": round(self.ocr_confidence_score, 2),
@@ -148,17 +151,18 @@ class ParsedInvoice:
 
 
 # ============================================================
-# 2. OPENCV COMPUTER VISION PREPROCESSOR
+# 2. OPENCV COMPUTER VISION PREPROCESSOR (v2.0)
 # ============================================================
 
 class InvoiceVisionPreprocessor:
     """
-    OpenCV computer vision pipeline for crumpled, slanted, low-contrast
-    paper Mandi bills and kitchen camera snapshots.
+    Advanced OpenCV computer vision pipeline for crumpled paper,
+    slanted photos, mobile camera thumb shadows, and carbon copy slips.
     """
 
     @staticmethod
     def deskew_image(image: Any) -> Any:
+        """Corrects slant up to 35 degrees based on text bounding box orientation."""
         if not HAS_CV2 or image is None:
             return image
         try:
@@ -174,8 +178,8 @@ class InvoiceVisionPreprocessor:
             else:
                 angle = -angle
 
-            if abs(angle) < 0.5 or abs(angle) > 35:
-                return image  # Don't rotate if nearly upright or extreme outlier
+            if abs(angle) < 0.4 or abs(angle) > 35:
+                return image
 
             (h, w) = image.shape[:2]
             center = (w // 2, h // 2)
@@ -189,18 +193,63 @@ class InvoiceVisionPreprocessor:
             return image
 
     @staticmethod
-    def binarize_and_denoise(image: Any) -> Any:
-        """Removes kitchen grease stains, shadows, and low-contrast paper noise."""
+    def remove_shadows_and_normalize(image: Any) -> Any:
+        """Eliminates kitchen overhead/thumb shadows via morphological background division."""
         if not HAS_CV2 or image is None:
             return image
         try:
             gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if len(image.shape) == 3 else image
-            # Adaptive Thresholding for Binarization
+            # Large kernel to extract illumination surface
+            kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (25, 25))
+            bg = cv2.morphologyEx(gray, cv2.MORPH_CLOSE, kernel)
+            # Divide image by background to flatten shadows
+            normalized = cv2.divide(gray, bg, scale=255)
+            # CLAHE for contrast enhancement on faint carbon impressions
+            clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+            enhanced = clahe.apply(normalized)
+            return enhanced
+        except Exception as e:
+            logger.debug(f"Shadow removal failed: {e}")
+            return image
+
+    @staticmethod
+    def suppress_table_gridlines(binary_img: Any) -> Any:
+        """Suppresses table border lines so vertical pipes '|' don't break characters."""
+        if not HAS_CV2 or binary_img is None:
+            return binary_img
+        try:
+            inv = cv2.bitwise_not(binary_img)
+            # Horizontal lines
+            h_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (35, 1))
+            h_lines = cv2.morphologyEx(inv, cv2.MORPH_OPEN, h_kernel)
+            # Vertical lines
+            v_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (1, 35))
+            v_lines = cv2.morphologyEx(inv, cv2.MORPH_OPEN, v_kernel)
+            # Combined grid
+            grid = cv2.add(h_lines, v_lines)
+            cleaned = cv2.bitwise_or(binary_img, grid)
+            return cleaned
+        except Exception as e:
+            logger.debug(f"Grid suppression failed: {e}")
+            return binary_img
+
+    @staticmethod
+    def binarize_and_denoise(image: Any) -> Any:
+        """Full pipeline: shadow normalization + adaptive binarization + denoising."""
+        if not HAS_CV2 or image is None:
+            return image
+        try:
+            # 1. Shadow removal
+            flattened = InvoiceVisionPreprocessor.remove_shadows_and_normalize(image)
+            # 2. Adaptive Gaussian Binarization
             binary = cv2.adaptiveThreshold(
-                gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 13, 3
+                flattened, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 13, 4
             )
-            # Denoising
-            denoised = cv2.fastNlMeansDenoising(binary, h=30)
+            # 3. Suppress interfering table lines
+            grid_free = InvoiceVisionPreprocessor.suppress_table_gridlines(binary)
+            # 4. Fast noise cleaning
+            denoised = cv2.medianBlur(grid_free, 3)
+            # 5. Deskew
             return InvoiceVisionPreprocessor.deskew_image(denoised)
         except Exception as e:
             logger.debug(f"Binarize and denoise failed: {e}")
@@ -208,7 +257,7 @@ class InvoiceVisionPreprocessor:
 
     @staticmethod
     def upscale_image(image: Any, min_width: int = 2000) -> Any:
-        """Upscales small receipts/crops to ensure dot-matrix font sharpness."""
+        """Upscales receipts to ensure dot-matrix font sharpness."""
         if not HAS_CV2 or image is None:
             return image
         try:
@@ -298,12 +347,24 @@ REGIONAL_INGREDIENT_ALIASES: Dict[str, List[str]] = {
         "kolikari", "koli", "broiler chicken", "curry cut chicken", "murgh", "koli kari",
         "chicken breast", "நாட்டுக்கோழி", "கோழிக்கறி", "சிக்கன்"
     ],
+    "Special Chicken Biryani": [
+        "chicken biryani", "biryani", "spl chicken biryani", "special chicken biryani", "பிரியாணி"
+    ],
+    "Chicken 65": [
+        "chicken 65", "c65", "chilli chicken", "சிக்கன் 65"
+    ],
+    "Paneer Tikka": [
+        "paneer tikka", "p. tikka", "paneer kabab"
+    ],
+    "Butter Naan": [
+        "butter naan", "naan", "b. naan", "naan bread", "பட்டர் நான்"
+    ],
     "Fresh Milk": [
         "aavin milk", "aavin fresh milk", "cow milk", "doodh", "milk", "fresh milk",
         "பால்", "ஆவின் பால்"
     ],
     "Paneer": [
-        "fresh paneer", "malai paneer", "cottage cheese", "paneer block", "பன்னீர்"
+        "fresh paneer", "malai paneer", "cottage cheese", "paneer block", "malai paneer block", "பன்னீர்"
     ],
     "Ginger": [
         "inji", "adrak", "fresh ginger", "ginger", "இஞ்சி"
@@ -334,20 +395,38 @@ REGIONAL_INGREDIENT_ALIASES: Dict[str, List[str]] = {
         "arisi", "biryani arisi", "chawal", "basmati", "dawat basmati", "பாஸ்மதி அரிசி", "அரிசி"
     ],
     "Cooking Oil": [
-        "enna", "kadala enna", "nallennai", "refined sunflower oil", "oil", "எண்ணெய்"
+        "enna", "kadala enna", "nallennai", "refined sunflower oil", "oil", "sunflower oil", "எண்ணெய்"
     ],
     "Ghee": [
-        "nei", "desi ghee", "cow ghee", "நெய்"
+        "nei", "desi ghee", "cow ghee", "desi cow ghee", "நெய்"
+    ],
+    "Butter": [
+        "vennai", "butter", "cooking butter", "amul butter", "வெண்ணெய்"
+    ],
+    "Tea": [
+        "tea", "chai", "hot tea", "special tea", "டீ"
+    ],
+    "Vada": [
+        "vada", "medu vada", "vadai", "வடை"
+    ],
+    "Bonda": [
+        "bonda", "mysore bonda", "போண்டா"
+    ],
+    "Chappathi": [
+        "chappathi", "chapati", "roti", "சப்பாத்தி"
+    ],
+    "Mineral Water": [
+        "mineral water", "water bottle", "water"
     ],
 }
 
 
 # ============================================================
-# 5. INDIAN MANDI REGEX & HEURISTICS PARSER
+# 5. UNIVERSAL INDIAN INVOICE, MANDI & BILL PARSER (v2.0)
 # ============================================================
 
 class IndianMandiInvoiceParser:
-    """Extracts vendor info, dates, and tokenizes line items with dialect awareness."""
+    """Extracts vendor metadata, GSTIN, dates, taxes, and tokenizes multi-format line items."""
 
     GSTIN_PATTERN = r'\b\d{2}[A-Z]{5}\d{4}[A-Z]{1}[A-Z\d]{1}[Z]{1}[A-Z\d]{1}\b'
     DATE_PATTERNS = [
@@ -356,7 +435,7 @@ class IndianMandiInvoiceParser:
         r'தேதி\s*[:\s]\s*(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4})',
     ]
 
-    UNIT_PATTERNS = r'(?:kg|kgs|kilo|g|gm|gms|gram|ltr|ltrs|liter|l|ml|pkts|pkt|packet|packets|bdl|bundle|nos|no|piece|pieces|bag|bags|crate|crates|tin|can|box)'
+    UNIT_PATTERNS = r'(?:kg|kgs|kilo|g|gm|gms|gram|ltr|ltrs|liter|l|ml|pkts|pkt|packet|packets|bdl|bundle|nos|no|set|piece|pieces|bag|bags|crate|crates|tin|can|box|itr|itrs|1tr|1trs)'
 
     @classmethod
     def match_ingredient_alias(cls, raw_item_name: str) -> Tuple[str, float]:
@@ -366,22 +445,31 @@ class IndianMandiInvoiceParser:
         best_match = raw_item_name.strip().title()
         best_conf = 0.50
 
+        # Tier 1: Exact standard name match
+        for standard_name in REGIONAL_INGREDIENT_ALIASES.keys():
+            if standard_name.lower() == clean_name:
+                return standard_name, 0.99
+
+        # Tier 2: Exact alias match
+        for standard_name, aliases in REGIONAL_INGREDIENT_ALIASES.items():
+            for alias in aliases:
+                if alias.lower() == clean_name:
+                    return standard_name, 0.98
+
+        # Tier 3: Length-prioritized substring match (longer/more specific match wins)
+        candidates = []
         for standard_name, aliases in REGIONAL_INGREDIENT_ALIASES.items():
             if standard_name.lower() in clean_name:
-                return standard_name, 0.98
-
+                candidates.append((len(standard_name), standard_name, 0.96))
             for alias in aliases:
-                if alias in clean_name:
-                    return standard_name, 0.95
-                # Token overlap
-                alias_words = set(alias.split())
-                name_words = set(clean_name.split())
-                overlap = len(alias_words.intersection(name_words))
-                if overlap > 0 and len(alias_words) > 0:
-                    score = 0.70 + (0.25 * (overlap / len(alias_words)))
-                    if score > best_conf:
-                        best_conf = score
-                        best_match = standard_name
+                if alias.lower() in clean_name:
+                    candidates.append((len(alias), standard_name, 0.94))
+                elif clean_name in alias.lower() and len(clean_name) >= 3:
+                    candidates.append((len(clean_name), standard_name, 0.90))
+
+        if candidates:
+            candidates.sort(key=lambda x: x[0], reverse=True)
+            return candidates[0][1], candidates[0][2]
 
         return best_match, best_conf
 
@@ -392,8 +480,12 @@ class IndianMandiInvoiceParser:
 
         # 1. Vendor Name
         for line in lines[:5]:
-            if any(k in line.lower() for k in ["mandi", "vegetable", "provision", "traders", "supplies", "enterprises", "store", "dairy", "foods", "மண்டி"]):
-                invoice.vendor_name = line
+            if any(k in line.lower() for k in [
+                "resto", "restaurant", "hotel", "cafe", "dhaba", "stall",
+                "mandi", "vegetable", "provision", "traders", "supplies",
+                "enterprises", "store", "dairy", "foods", "மண்டி"
+            ]):
+                invoice.vendor_name = line.replace("=", "").replace("-", "").strip()
                 break
 
         # 2. GSTIN
@@ -409,26 +501,31 @@ class IndianMandiInvoiceParser:
                 break
 
         # 4. Bill Number
-        bill_match = re.search(r'\b(?:Bill|Invoice|Receipt|Slip|Inv)\s*(?:No\.?|#)?\s*[:\s]?\s*([A-Za-z0-9\-\/]+)', text, re.IGNORECASE)
+        bill_match = re.search(
+            r'\b(?:Bill|Invoice|Receipt|Slip|Inv)\s*(?:No\.?|#)?\s*[:\s]?\s*([A-Za-z0-9\-\/]+)',
+            text,
+            re.IGNORECASE
+        )
         if bill_match:
             invoice.bill_number = bill_match.group(1)
 
-        # 5. Line Items Extraction
-        # Pattern A: "Tomato 25kg @ 32 = 800" / "Tomato 25kg 32 800"
+        # 5. Regex Patterns for Multi-Format Receipts
+        # Pattern A: Standard Mandi / Table / Thermal: "Tomato 25kg @ 32 = 800" or "Chicken 65 1 220 220"
         pattern_a = re.compile(
-            r'^\s*(?:\d+[\.\)\-]\s*)?([A-Za-z\u0B80-\u0BFF\s\.\,\'\-]+?)\s+'
-            r'(\d+(?:\.\d+)?)\s*(' + cls.UNIT_PATTERNS + r')\b'
-            r'(?:\s*[@\*\-]\s*|\s+Rs\.?\s*|\s+INR\s*|\s+)?'
+            r'^\s*(?:\|\s*)?(?:\d+[\.\)\-]\s*)?'
+            r'([A-Za-z\u0B80-\u0BFF0-9\.\,\'\-\/\(\)\s]+?)\s+'
+            r'(\d+(?:\.\d+)?)\s*(?:(' + cls.UNIT_PATTERNS + r')\b)?\s*'
+            r'(?:[@\*\-]\s*|\s+Rs\.?\s*|\s+INR\s*|\s+)?'
             r'(\d+(?:\.\d+)?)?'
             r'(?:\s*[=\-]\s*|\s+)?'
             r'(\d+(?:\.\d+)?)?\s*$',
             re.IGNORECASE
         )
 
-        # Pattern B: "25kg Tomato @ 32"
+        # Pattern B: Roadside / Inverse: "25kg Tomato @ 32"
         pattern_b = re.compile(
-            r'^\s*(?:\d+[\.\)\-]\s*)?(\d+(?:\.\d+)?)\s*(' + cls.UNIT_PATTERNS + r')\s+'
-            r'([A-Za-z\u0B80-\u0BFF\s\.\,\'\-]+?)'
+            r'^\s*(?:\|\s*)?(?:\d+[\.\)\-]\s*)?(\d+(?:\.\d+)?)\s*(?:(' + cls.UNIT_PATTERNS + r')\b)?\s+'
+            r'([A-Za-z\u0B80-\u0BFF0-9\.\,\'\-\/\(\)\s]+?)'
             r'(?:\s*[@\*\-]\s*|\s+Rs\.?\s*|\s+)?'
             r'(\d+(?:\.\d+)?)?'
             r'(?:\s*[=\-]\s*|\s+)?'
@@ -438,10 +535,57 @@ class IndianMandiInvoiceParser:
 
         for line in lines:
             line_clean = re.sub(r'[\r\t]', ' ', line).strip()
-            # Skip header/footer totals
-            if any(k in line_clean.lower() for k in ["total", "subtotal", "gstin", "date", "bill no", "phone", "cash", "upi", "received", "balance", "sign", "மொத்தம்"]):
-                # Extract grand total
-                tot_match = re.search(r'(?:total|grand total|net amount|மொத்தம்)\s*[:\sRs\.INR]*(\d+(?:\.\d+)?)', line_clean, re.IGNORECASE)
+            # Clean leading table pipes / bullets
+            line_clean = re.sub(r'^[\|\*\-\s]+', '', line_clean).strip()
+            # Clean OCR artifact dot after quantity: '50. Itr' -> '50 Itr'
+            line_clean = re.sub(r'(\d+)\.\s+([A-Za-z])', r'\1 \2', line_clean)
+
+            # Skip separator bars
+            if set(line_clean).issubset({'-', '=', '*', '_', ' '}):
+                continue
+
+            # Header / Metadata keywords filter
+            lower = line_clean.lower()
+
+            # Check Taxes & Charges
+            if any(k in lower for k in ["cgst", "sgst", "gst", "tax"]):
+                tax_match = re.search(r'[:\sRs\.INR]*(\d+(?:\.\d+)?)', line_clean.split(":")[-1] if ":" in line_clean else line_clean)
+                if tax_match:
+                    try:
+                        invoice.tax_amount += float(tax_match.group(1))
+                    except ValueError:
+                        pass
+                continue
+
+            if any(k in lower for k in ["hamali", "coolie", "cess", "mandi cess", "loading"]):
+                cess_match = re.search(r'[:\sRs\.INR]*(\d+(?:\.\d+)?)', line_clean.split(":")[-1] if ":" in line_clean else line_clean)
+                if cess_match:
+                    try:
+                        invoice.mandi_cess_or_transport += float(cess_match.group(1))
+                    except ValueError:
+                        pass
+                continue
+
+            if any(k in lower for k in ["round off", "round-off", "r/o"]):
+                ro_match = re.search(r'[:\sRs\.INR]*([+-]?\d+(?:\.\d+)?)', line_clean.split(":")[-1] if ":" in line_clean else line_clean)
+                if ro_match:
+                    try:
+                        invoice.round_off = float(ro_match.group(1))
+                    except ValueError:
+                        pass
+                continue
+
+            if any(k in lower for k in ["subtotal", "sub-total", "items total", "பகுதி மொத்தம்"]):
+                sub_match = re.search(r'[:\sRs\.INR]*(\d+(?:\.\d+)?)', line_clean.split(":")[-1] if ":" in line_clean else line_clean)
+                if sub_match:
+                    try:
+                        invoice.subtotal = float(sub_match.group(1))
+                    except ValueError:
+                        pass
+                continue
+
+            if any(k in lower for k in ["total", "grand total", "net total", "net amount", "மொத்தம்"]):
+                tot_match = re.search(r'[:\sRs\.INR]*(\d+(?:\.\d+)?)', line_clean.split(":")[-1] if ":" in line_clean else line_clean)
                 if tot_match:
                     try:
                         invoice.grand_total = float(tot_match.group(1))
@@ -449,11 +593,21 @@ class IndianMandiInvoiceParser:
                         pass
                 continue
 
+            if any(k in lower for k in [
+                "item", "qty", "rate", "amount", "unit", "description", "price",
+                "table:", "time:", "bill no:", "invoice:", "thank you", "visit again"
+            ]):
+                continue
+
+            # Parse Line Items via Pattern A
             match_a = pattern_a.match(line_clean)
             if match_a:
                 item_name, qty_str, unit_str, rate_str, total_str = match_a.groups()
-                qty = float(qty_str)
-                unit = unit_str.lower()
+                if item_name.strip().lower() in ["item", "description", "subtotal", "total"]:
+                    continue
+
+                qty = float(qty_str) if qty_str else 1.0
+                unit = unit_str.lower().replace('itr', 'ltr').replace('1tr', 'ltr') if unit_str else "nos"
                 rate = float(rate_str) if rate_str else 0.0
                 total = float(total_str) if total_str else 0.0
 
@@ -471,11 +625,15 @@ class IndianMandiInvoiceParser:
                 )
                 continue
 
+            # Parse Line Items via Pattern B
             match_b = pattern_b.match(line_clean)
             if match_b:
                 qty_str, unit_str, item_name, rate_str, total_str = match_b.groups()
-                qty = float(qty_str)
-                unit = unit_str.lower()
+                if item_name.strip().lower() in ["item", "description", "subtotal", "total"]:
+                    continue
+
+                qty = float(qty_str) if qty_str else 1.0
+                unit = unit_str.lower().replace('itr', 'ltr').replace('1tr', 'ltr') if unit_str else "nos"
                 rate = float(rate_str) if rate_str else 0.0
                 total = float(total_str) if total_str else 0.0
 
@@ -492,23 +650,55 @@ class IndianMandiInvoiceParser:
                     )
                 )
                 continue
+
+            # Parse Line Items via Resilient Pattern C (for lines with OCR noise/creases in middle columns)
+            match_c = re.match(r'^\s*([A-Za-z\u0B80-\u0BFF0-9\.\,\'\-\/\(\)\s]{3,30}?)\s+(?:.*?)\s+(\d+(?:\.\d+)?)\s*$', line_clean)
+            if match_c:
+                cand_name, tot_str = match_c.groups()
+                matched_name, conf = cls.match_ingredient_alias(cand_name)
+                if conf >= 0.85:
+                    tot = float(tot_str)
+                    nums = re.findall(r'\b\d+(?:\.\d+)?\b', line_clean)
+                    qty = 1.0
+                    rate = tot
+                    if len(nums) >= 3:
+                        qty = float(nums[-3])
+                        rate = float(nums[-2])
+                        tot = float(nums[-1])
+                    elif len(nums) == 2:
+                        rate = float(nums[0])
+                        tot = float(nums[1])
+                        qty = round(tot / rate, 2) if rate > 0 else 1.0
+
+                    invoice.line_items.append(
+                        InvoiceLineItem(
+                            raw_text=line_clean,
+                            matched_name=matched_name,
+                            confidence=conf,
+                            quantity=qty,
+                            unit="nos",
+                            rate=rate,
+                            line_total=tot,
+                        )
+                    )
+                    continue
 
         return invoice
 
 
 # ============================================================
-# 6. SELF-HEALING ARITHMETIC & SEQUENCE ENGINE
+# 6. SELF-HEALING ARITHMETIC & SEQUENCE ENGINE (v2.0)
 # ============================================================
 
 class SequenceAndMathHealer:
-    """Cross-checks arithmetic, auto-reconciles blurred rates/quantities, and checks totals."""
+    """Cross-checks arithmetic, auto-reconciles blurred rates/quantities, and verifies grand totals."""
 
     @classmethod
     def heal(cls, invoice: ParsedInvoice) -> ParsedInvoice:
         computed_subtotal = 0.0
 
         for item in invoice.line_items:
-            # Case 1: Qty and Rate exist, but Line Total is missing or garbled
+            # Case 1: Qty and Rate exist, Line Total missing or garbled
             if item.quantity > 0 and item.rate > 0:
                 expected_total = round(item.quantity * item.rate, 2)
                 if item.line_total <= 0 or abs(item.line_total - expected_total) > 2.0:
@@ -532,16 +722,26 @@ class SequenceAndMathHealer:
 
             computed_subtotal += item.line_total
 
-        invoice.subtotal = round(computed_subtotal, 2)
+        # Reconcile subtotal if unparsed or discrepancies exist
+        if invoice.subtotal <= 0 or abs(invoice.subtotal - computed_subtotal) > 5.0:
+            invoice.subtotal = round(computed_subtotal, 2)
+
+        # Reconcile grand total
+        expected_grand_total = (
+            invoice.subtotal
+            + invoice.tax_amount
+            + invoice.mandi_cess_or_transport
+            + invoice.round_off
+        )
+
         if invoice.grand_total <= 0:
-            invoice.grand_total = invoice.subtotal
+            invoice.grand_total = round(expected_grand_total, 2)
         else:
-            diff = invoice.grand_total - invoice.subtotal
+            diff = invoice.grand_total - expected_grand_total
             if abs(diff) > 1.0:
                 invoice.math_discrepancy = round(diff, 2)
-                invoice.mandi_cess_or_transport = round(diff, 2)
 
-        # Average confidence
+        # Average confidence score
         if invoice.line_items:
             avg_conf = sum(item.confidence for item in invoice.line_items) / len(invoice.line_items)
             invoice.ocr_confidence_score = round(avg_conf, 2)
@@ -552,7 +752,7 @@ class SequenceAndMathHealer:
 
 
 # ============================================================
-# 7. MULTI-TIER EXTRACTION & MASTER ORCHESTRATOR
+# 7. MULTI-TIER EXTRACTION & MASTER ORCHESTRATOR (v2.0)
 # ============================================================
 
 class InvoiceIntelligencePipeline:
@@ -584,7 +784,7 @@ class InvoiceIntelligencePipeline:
             return ""
 
     def extract_text_from_image(self, img_bytes: bytes) -> str:
-        """OpenCV vision preprocessing + local Tesseract OCR."""
+        """Adaptive multi-tier image OCR pipeline with OpenCV shadow division fallback."""
         if not HAS_TESSERACT or not HAS_PIL:
             logger.warning("pytesseract or PIL not available.")
             return ""
@@ -592,37 +792,51 @@ class InvoiceIntelligencePipeline:
         try:
             pil_img = Image.open(io.BytesIO(img_bytes))
 
-            if HAS_CV2:
-                # Convert PIL to CV2 image
-                np_img = np.array(pil_img)
-                if len(np_img.shape) == 3 and np_img.shape[2] == 3:
-                    cv_img = cv2.cvtColor(np_img, cv2.COLOR_RGB2BGR)
-                else:
-                    cv_img = np_img
+            # Auto-detect supported / available Tesseract languages
+            try:
+                avail = pytesseract.get_languages()
+            except Exception:
+                avail = ["eng"]
+            langs = [l for l in self.default_lang.split("+") if l in avail]
+            lang_param = "+".join(langs) if langs else "eng"
 
-                # Step A: Upscale
-                cv_upscaled = self.preprocessor.upscale_image(cv_img, min_width=2000)
-                # Step B: Binarize & Denoise & Deskew
-                cv_cleaned = self.preprocessor.binarize_and_denoise(cv_upscaled)
-                pil_img = Image.fromarray(cv_cleaned)
-
+            # Tier 1: Direct High-Fidelity Pass (Uniform block PSM 6)
             if pil_img.mode in ('RGBA', 'P', 'LA', 'L'):
-                pil_img = pil_img.convert('RGB')
+                clean_pil = pil_img.convert('RGB')
+            else:
+                clean_pil = pil_img
 
-            # Run Tesseract with uniform block / table page segmentation mode
-            ocr_text = pytesseract.image_to_string(
-                pil_img, lang=self.default_lang, config="--psm 6"
-            )
+            txt_pass1 = pytesseract.image_to_string(clean_pil, lang=lang_param, config="--psm 6")
+            lines1 = [l.strip() for l in txt_pass1.splitlines() if l.strip()]
+            has_numbers = any(re.search(r'\d+', l) for l in lines1)
 
-            # Fallback to sparse text / column mode if PSM 6 produced minimal output
-            if len(ocr_text.strip()) < 30:
-                fallback_text = pytesseract.image_to_string(
-                    pil_img, lang=self.default_lang, config="--psm 4"
-                )
-                if len(fallback_text.strip()) > len(ocr_text.strip()):
-                    ocr_text = fallback_text
+            # If high-fidelity pass extracted clean structured lines, return it
+            if len(lines1) >= 4 and has_numbers:
+                return txt_pass1
 
-            return ocr_text
+            # Tier 2: OpenCV Computer Vision Normalization + Otsu Binarization
+            if HAS_CV2:
+                np_img = np.array(clean_pil)
+                cv_img = cv2.cvtColor(np_img, cv2.COLOR_RGB2BGR) if len(np_img.shape) == 3 else np_img
+                gray = cv2.cvtColor(cv_img, cv2.COLOR_BGR2GRAY) if len(cv_img.shape) == 3 else cv_img
+
+                # Morphological shadow background division
+                kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (25, 25))
+                bg = cv2.morphologyEx(gray, cv2.MORPH_CLOSE, kernel)
+                norm = cv2.divide(gray, bg, scale=255)
+
+                # Otsu binarization
+                _, otsu = cv2.threshold(norm, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+
+                txt_pass2 = pytesseract.image_to_string(otsu, lang=lang_param, config="--psm 6")
+                lines2 = [l.strip() for l in txt_pass2.splitlines() if l.strip()]
+                if len(lines2) > len(lines1):
+                    return txt_pass2
+
+            # Tier 3: Sparse / variable layout fallback (PSM 4)
+            txt_pass3 = pytesseract.image_to_string(clean_pil, lang=lang_param, config="--psm 4")
+            return txt_pass3 if len(txt_pass3.strip()) > len(txt_pass1.strip()) else txt_pass1
+
         except Exception as e:
             logger.error(f"Image OCR extraction failed: {e}")
             return ""

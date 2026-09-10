@@ -1,0 +1,58 @@
+{
+  "total_bills": 4,
+  "passed_bills": 4,
+  "bill_pass_rate_pct": 100.0,
+  "total_expected_items": 19,
+  "matched_items_count": 19,
+  "item_recall_pct": 100.0,
+  "results": [
+    {
+      "file": "01_thermal_restaurant_receipt.png",
+      "type": "THERMAL_RECEIPT",
+      "expected_items": 4,
+      "found_items": 4,
+      "matched_items": 4,
+      "recall": 100.0,
+      "parsed_total": 1176.0,
+      "expected_total": 1176.0,
+      "passed": true,
+      "elapsed_sec": 0.53
+    },
+    {
+      "file": "02_roadside_dhaba_rough_paper.png",
+      "type": "ROADSIDE_ROUGH_PAPER",
+      "expected_items": 5,
+      "found_items": 5,
+      "matched_items": 5,
+      "recall": 100.0,
+      "parsed_total": 213.0,
+      "expected_total": 213.0,
+      "passed": true,
+      "elapsed_sec": 0.34
+    },
+    {
+      "file": "03_koyambedu_mandi_carbon_slip.png",
+      "type": "MANDI_CARBON_SLIP",
+      "expected_items": 6,
+      "found_items": 6,
+      "matched_items": 6,
+      "recall": 100.0,
+      "parsed_total": 5410.0,
+      "expected_total": 5410.0,
+      "passed": true,
+      "elapsed_sec": 0.58
+    },
+    {
+      "file": "04_b2b_wholesale_dairy_invoice.png",
+      "type": "B2B_SUPPLIER_INVOICE",
+      "expected_items": 4,
+      "found_items": 4,
+      "matched_items": 4,
+      "recall": 100.0,
+      "parsed_total": 12610.5,
+      "expected_total": 12610.5,
+      "passed": true,
+      "elapsed_sec": 0.5
+    }
+  ]
+}

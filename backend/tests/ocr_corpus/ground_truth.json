@@ -1,0 +1,194 @@
+[
+  {
+    "file": "01_thermal_restaurant_receipt.png",
+    "type": "THERMAL_RECEIPT",
+    "vendor_name": "Hot & Chill Resto",
+    "gstin": "33AAAAA0000A1Z5",
+    "bill_number": "HC-8492",
+    "date": "10/09/2026",
+    "subtotal": 1120.0,
+    "grand_total": 1176.0,
+    "items": [
+      {
+        "name": "Special Chicken Biryani",
+        "qty": 2,
+        "unit": "nos",
+        "rate": 260.0,
+        "total": 520.0
+      },
+      {
+        "name": "Chicken 65",
+        "qty": 1,
+        "unit": "nos",
+        "rate": 220.0,
+        "total": 220.0
+      },
+      {
+        "name": "Paneer Tikka",
+        "qty": 1,
+        "unit": "nos",
+        "rate": 200.0,
+        "total": 200.0
+      },
+      {
+        "name": "Butter Naan",
+        "qty": 4,
+        "unit": "nos",
+        "rate": 45.0,
+        "total": 180.0
+      }
+    ]
+  },
+  {
+    "file": "02_roadside_dhaba_rough_paper.png",
+    "type": "ROADSIDE_ROUGH_PAPER",
+    "vendor_name": "Saravana Tea Stall & Dhaba",
+    "gstin": "",
+    "bill_number": "",
+    "date": "10-09-2026",
+    "subtotal": 213.0,
+    "grand_total": 213.0,
+    "items": [
+      {
+        "name": "Tea",
+        "qty": 4,
+        "unit": "nos",
+        "rate": 12.0,
+        "total": 48.0
+      },
+      {
+        "name": "Vada",
+        "qty": 2,
+        "unit": "nos",
+        "rate": 10.0,
+        "total": 20.0
+      },
+      {
+        "name": "Bonda",
+        "qty": 3,
+        "unit": "nos",
+        "rate": 15.0,
+        "total": 45.0
+      },
+      {
+        "name": "Chappathi",
+        "qty": 2,
+        "unit": "nos",
+        "rate": 40.0,
+        "total": 80.0
+      },
+      {
+        "name": "Mineral Water",
+        "qty": 1,
+        "unit": "nos",
+        "rate": 20.0,
+        "total": 20.0
+      }
+    ]
+  },
+  {
+    "file": "03_koyambedu_mandi_carbon_slip.png",
+    "type": "MANDI_CARBON_SLIP",
+    "vendor_name": "Sri Murugan Vegetable & Provision Mandi",
+    "gstin": "33BBBBB1111B1Z2",
+    "bill_number": "KMB-421",
+    "date": "10/09/2026",
+    "subtotal": 5335.0,
+    "grand_total": 5410.0,
+    "mandi_cess_or_transport": 75.0,
+    "items": [
+      {
+        "name": "Tomato",
+        "raw_alias": "N. Thakkali",
+        "qty": 25,
+        "unit": "kg",
+        "rate": 32.0,
+        "total": 800.0
+      },
+      {
+        "name": "Onion",
+        "raw_alias": "Chinna Vengayam",
+        "qty": 15,
+        "unit": "kg",
+        "rate": 65.0,
+        "total": 975.0
+      },
+      {
+        "name": "Chicken",
+        "raw_alias": "Kolikari",
+        "qty": 12,
+        "unit": "kg",
+        "rate": 180.0,
+        "total": 2160.0
+      },
+      {
+        "name": "Ginger",
+        "raw_alias": "Inji",
+        "qty": 4,
+        "unit": "kg",
+        "rate": 120.0,
+        "total": 480.0
+      },
+      {
+        "name": "Garlic",
+        "raw_alias": "Poondu",
+        "qty": 5,
+        "unit": "kg",
+        "rate": 160.0,
+        "total": 800.0
+      },
+      {
+        "name": "Coriander Leaves",
+        "raw_alias": "Kothamalli",
+        "qty": 8,
+        "unit": "bdl",
+        "rate": 15.0,
+        "total": 120.0
+      }
+    ]
+  },
+  {
+    "file": "04_b2b_wholesale_dairy_invoice.png",
+    "type": "B2B_SUPPLIER_INVOICE",
+    "vendor_name": "Metro Dairy & Provision Suppliers",
+    "gstin": "33CCCCC2222C1Z4",
+    "bill_number": "MET-9021",
+    "date": "10-09-2026",
+    "subtotal": 12010.0,
+    "grand_total": 12610.5,
+    "items": [
+      {
+        "name": "Fresh Milk",
+        "raw_alias": "Aavin Fresh Milk",
+        "qty": 50,
+        "unit": "ltr",
+        "rate": 44.0,
+        "total": 2200.0
+      },
+      {
+        "name": "Paneer",
+        "raw_alias": "Malai Paneer Block",
+        "qty": 10,
+        "unit": "kg",
+        "rate": 320.0,
+        "total": 3200.0
+      },
+      {
+        "name": "Ghee",
+        "raw_alias": "Desi Cow Ghee",
+        "qty": 5,
+        "unit": "ltr",
+        "rate": 650.0,
+        "total": 3250.0
+      },
+      {
+        "name": "Butter",
+        "raw_alias": "Cooking Butter",
+        "qty": 8,
+        "unit": "kg",
+        "rate": 420.0,
+        "total": 3360.0
+      }
+    ]
+  }
+]
