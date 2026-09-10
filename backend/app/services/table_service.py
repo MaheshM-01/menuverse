@@ -226,24 +226,58 @@ async def get_floor_plan(db: AsyncSession, tenant_id: uuid.UUID | None = None) -
         )
         active_sessions = cust_res.scalars().all()
 
-        # Fetch active orders sum
-        ord_res = await db.execute(
-            select(func.coalesce(func.sum(Order.total_amount), 0)).where(
-                Order.table_id == t.id,
-                Order.status.in_(["CONFIRMED", "COOKING", "READY", "SERVED"]),
+        # Fetch active orders for this table scoped strictly to active customer sessions
+        active_cust_ids = [s.id for s in active_sessions]
+        if active_cust_ids and t.status != "EMPTY":
+            ord_objs_res = await db.execute(
+                select(Order).where(
+                    Order.table_id == t.id,
+                    Order.customer_id.in_(active_cust_ids),
+                    Order.status.in_(["CONFIRMED", "COOKING", "READY", "SERVED"]),
+                ).order_by(Order.created_at.asc())
             )
-        )
-        running_total = float(ord_res.scalar() or 0.0)
+            active_orders = ord_objs_res.scalars().all()
+        else:
+            active_orders = []
+        orders_by_cust = {o.customer_id: o for o in active_orders}
+
+        # Build detailed Sub-Table Tabs (Table 5-A, 5-B, 5-C) breakdown
+        sub_tables = []
+        for s in active_sessions:
+            ord_for_s = orders_by_cust.get(s.id)
+            tok_num = ord_for_s.token_number if ord_for_s else None
+            tok_disp = f"#{tok_num:03d}" if tok_num else None
+            tab_name = ord_for_s.sub_table_tab if (ord_for_s and ord_for_s.sub_table_tab) else f"{t.id}-A"
+            diner_name = ord_for_s.customer_name if (ord_for_s and ord_for_s.customer_name) else s.name
+            diner_phone = ord_for_s.customer_phone if (ord_for_s and ord_for_s.customer_phone) else s.phone
+            
+            sub_tables.append({
+                "customer_id": str(s.id),
+                "name": diner_name,
+                "phone": diner_phone,
+                "sub_table_tab": tab_name,
+                "token_number": tok_num,
+                "token_display": tok_disp,
+                "order_id": str(ord_for_s.id) if ord_for_s else None,
+                "order_status": ord_for_s.status if ord_for_s else "BROWSING",
+                "approval_status": ord_for_s.approval_status if ord_for_s else "APPROVED",
+                "total_amount": float(ord_for_s.total_amount) if ord_for_s else 0.0,
+                "payment_status": "PAID" if s.status == "PAID" else "PENDING",
+            })
+
+        # Calculate running total across active orders (strictly 0 if table is EMPTY or no active sessions)
+        running_total = sum(float(o.total_amount) for o in active_orders) if (t.status != "EMPTY" and active_sessions) else 0.0
 
         seated_min = 0
         if t.occupied_since:
             delta = now - t.occupied_since
             seated_min = max(0, int(delta.total_seconds() // 60))
 
-        cust_name = active_sessions[0].name if active_sessions else None
+        cust_name = sub_tables[0]["name"] if sub_tables else (active_sessions[0].name if active_sessions else None)
         floor_plan.append({
             "id": t.id,
             "label": t.label,
+            "table_name": getattr(t, "table_name", None),
             "capacity": t.capacity,
             "is_occupied": t.is_occupied,
             "status": t.status,
@@ -255,6 +289,7 @@ async def get_floor_plan(db: AsyncSession, tenant_id: uuid.UUID | None = None) -
                 {"customer_id": str(s.id), "name": s.name, "status": s.status}
                 for s in active_sessions
             ],
+            "sub_tables": sub_tables,
             "running_total": running_total,
             "occupied_since": t.occupied_since,
             "seated_duration_min": seated_min,

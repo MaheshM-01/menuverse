@@ -384,6 +384,94 @@ async def request_cash_payment(
     return res_data
 
 
+class ChargeRoomFolioBody(BaseModel):
+    order_id: uuid.UUID
+    customer_id: Optional[uuid.UUID] = None
+    room_number: Optional[str] = None
+
+
+@router.post("/charge-room-folio")
+async def charge_room_folio(
+    body: ChargeRoomFolioBody,
+    db: AsyncSession = Depends(get_db),
+    redis=Depends(get_redis),
+    tenant: Tenant = Depends(get_current_tenant),
+):
+    """
+    Hotel Management: Post dining charges directly to guest room folio.
+    Saves payment under CASH with staff_txn_reference='ROOM_FOLIO: <Room>'
+    """
+    order_res = await db.execute(select(Order).where(Order.id == body.order_id))
+    order = order_res.scalar_one_or_none()
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+
+    target_tenant = tenant
+    if order.tenant_id and order.tenant_id != tenant.id:
+        if tenant.slug == "default":
+            ten_res = await db.execute(select(Tenant).where(Tenant.id == order.tenant_id))
+            ord_ten = ten_res.scalar_one_or_none()
+            if ord_ten:
+                target_tenant = ord_ten
+        else:
+            raise HTTPException(status_code=403, detail="Order belongs to another tenant")
+
+    room = body.room_number or order.destination or f"Room {order.table_id or 'General'}"
+    cust_id = body.customer_id or order.customer_id or uuid.uuid4()
+
+    payment = await payment_service.initiate_payment(
+        db=db,
+        tenant=target_tenant,
+        order_id=body.order_id,
+        customer_id=cust_id,
+        payment_method="CASH",
+        amount=order.total_amount,
+    )
+    payment.status = "SUCCESS"
+    payment.staff_txn_reference = f"ROOM_FOLIO: {room}"
+    payment.verified_at = datetime.now(timezone.utc)
+    order.status = "SERVED"
+
+    # Also update customer status
+    cust_res = await db.execute(select(Customer).where(Customer.id == cust_id))
+    cust_obj = cust_res.scalar_one_or_none()
+    if cust_obj:
+        cust_obj.status = "COMPLETED"
+
+    await db.commit()
+    await db.refresh(payment)
+
+    if redis:
+        try:
+            await redis.publish(f"ws:table:{order.id}", json.dumps({
+                "event": "payment_verified",
+                "payment_id": str(payment.id),
+                "status": "PAID",
+                "method": "ROOM_FOLIO",
+                "room": room,
+                "amount": str(payment.amount),
+            }))
+            if order.tenant_id:
+                await redis.publish(f"ws:floor:{order.tenant_id}", json.dumps({
+                    "event": "room_folio_charged",
+                    "payment_id": str(payment.id),
+                    "order_id": str(order.id),
+                    "room": room,
+                    "amount": float(payment.amount),
+                }))
+        except Exception:
+            pass
+
+    return {
+        "status": "SUCCESS",
+        "payment_id": str(payment.id),
+        "order_id": str(order.id),
+        "amount": float(payment.amount),
+        "room_number": room,
+        "message": f"Charged to {room} Folio. Settle at front desk upon room checkout.",
+    }
+
+
 class VerifyOnlinePaymentRequest(BaseModel):
     payment_id: uuid.UUID
     gateway_payment_id: Optional[str] = ""

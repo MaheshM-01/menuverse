@@ -13,6 +13,8 @@ interface SessionState {
   name: string | null;
   phone_number: string | null;
   table_id: number | null;
+  destination: string | null;
+  qr_mode: "DINE" | "ROOM" | "ZONE" | "TAKEAWAY" | string | null;
   order_mode: "DINE_IN" | "TAKEAWAY" | "PRE_BOOKING" | string | null;
   tenant_slug: string | null;
   tenant_name: string | null;
@@ -29,12 +31,15 @@ interface SessionState {
     name: string;
     phone_number?: string | null;
     table_id?: number | null;
+    destination?: string | null;
+    qr_mode?: string | null;
     order_mode?: string | null;
     tenant_slug?: string;
     tenant_name?: string;
     is_phone_verified?: boolean;
   }) => void;
   setTableId: (tableId: number | null) => void;
+  setDestination: (destination: string | null, qrMode?: string | null) => void;
   setOrderMode: (mode: string | null) => void;
   setActiveOrderId: (orderId: string | null) => void;
   setTablePinToken: (token: string | null) => void;
@@ -62,6 +67,8 @@ export const useSessionStore = create<SessionState>()(
       name: null,
       phone_number: null,
       table_id: null,
+      destination: null,
+      qr_mode: "DINE",
       order_mode: "DINE_IN",
       tenant_slug: null,
       tenant_name: null,
@@ -79,6 +86,8 @@ export const useSessionStore = create<SessionState>()(
           name: data.name,
           phone_number: data.phone_number || null,
           table_id: data.table_id ?? null,
+          destination: data.destination || null,
+          qr_mode: data.qr_mode || (data.destination ? "ROOM" : "DINE"),
           order_mode: data.order_mode || "DINE_IN",
           tenant_slug: data.tenant_slug || null,
           tenant_name: data.tenant_name || null,
@@ -87,6 +96,12 @@ export const useSessionStore = create<SessionState>()(
         }),
 
       setTableId: (tableId) => set({ table_id: tableId }),
+
+      setDestination: (dest, qrMode) =>
+        set({
+          destination: dest,
+          qr_mode: qrMode || (dest ? "ROOM" : "DINE"),
+        }),
 
       setOrderMode: (mode) => set({ order_mode: mode }),
 

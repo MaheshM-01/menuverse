@@ -66,6 +66,7 @@ export default function App() {
           <Route path="cart" element={<CartPage />} />
           <Route path="orders" element={<OrdersPage />} />
           <Route path="pay" element={<PayPage />} />
+          <Route path="entertainment" element={<ReviewPage />} />
           <Route path="review" element={<ReviewPage />} />
         </Route>
 
@@ -84,9 +85,11 @@ export default function App() {
           <Route path="payments" element={<PaymentsPage />} />
           <Route path="menu-manager" element={<MenuManagerPage />} />
           <Route path="recipes" element={<RecipeBOMPage />} />
+          <Route path="recipes-bom" element={<Navigate to="/admin/recipes" replace />} />
           <Route path="analytics" element={<AnalyticsDashboardPage />} />
           <Route path="customers" element={<CustomerCRMPage />} />
           <Route path="qr-codes" element={<QRManagementPage />} />
+          <Route path="qr-management" element={<Navigate to="/admin/qr-codes" replace />} />
           <Route path="offers" element={<OffersManagementPage />} />
           <Route path="settings" element={<HotelSettingsPage />} />
         </Route>

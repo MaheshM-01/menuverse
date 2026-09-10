@@ -187,6 +187,14 @@ class TenantOnboardingService:
             select(Tenant).where(Tenant.slug == slug, Tenant.is_active == True)
         )
         tenant = result.scalar_one_or_none()
+        if not tenant and slug and slug.lower() in ("restaurant", "default", "demo", "resto"):
+            res = await db.execute(
+                select(Tenant).where(Tenant.slug == "hot-chill-resto", Tenant.is_active == True)
+            )
+            tenant = res.scalar_one_or_none()
+            if not tenant:
+                fallback_res = await db.execute(select(Tenant).where(Tenant.is_active == True).limit(1))
+                tenant = fallback_res.scalar_one_or_none()
         if not tenant:
             return None
 

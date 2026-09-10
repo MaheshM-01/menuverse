@@ -261,6 +261,7 @@ class Table(Base):
         UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
     )
     label: Mapped[str] = mapped_column(String(20), nullable=False, default="Table")
+    table_name: Mapped[str | None] = mapped_column(String(100), nullable=True, default=None)
     capacity: Mapped[int] = mapped_column(Integer, nullable=False, default=4)
     is_occupied: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     status: Mapped[str] = mapped_column(
@@ -621,6 +622,10 @@ class Order(Base):
     is_remote_flagged: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     qr_mode: Mapped[str] = mapped_column(String(20), nullable=False, default="DINE")
     destination: Mapped[str] = mapped_column(String(50), nullable=False, default="")
+    sub_table_tab: Mapped[str | None] = mapped_column(String(10), nullable=True, index=True)
+    token_number: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    customer_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    customer_phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

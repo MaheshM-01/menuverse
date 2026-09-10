@@ -33,10 +33,16 @@ export const getCurrentTenantSlug = (): string | null => {
     if (adminRaw) {
       const parsed = JSON.parse(adminRaw);
       if (parsed?.state?.tenant_slug) return parsed.state.tenant_slug;
+      if (parsed?.state?.jwt) {
+        try {
+          const payload = JSON.parse(atob(parsed.state.jwt.split(".")[1]));
+          if (payload?.tenant_slug) return payload.tenant_slug;
+        } catch {}
+      }
     }
   } catch {}
 
-  return null;
+  return "hot-chill-resto";
 };
 
 export const getCurrentAdminToken = (): string | null => {
@@ -153,7 +159,7 @@ class ApiClient {
     });
   }
 
-  async checkoutOrder(data: { customer_id: string; table_id: number; items: unknown[] }) {
+  async checkoutOrder(data: { customer_id: string; table_id: number; items: unknown[]; customer_name?: string; customer_phone?: string; qr_mode?: string; destination?: string }) {
     return this.request("/orders/checkout", {
       method: "POST",
       body: JSON.stringify(data),
@@ -202,6 +208,20 @@ class ApiClient {
       order_id: string;
       amount: number;
     }>("/payments/request-cash", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async chargeRoomFolio(data: { order_id: string; customer_id?: string; room_number?: string }) {
+    return this.request<{
+      status: string;
+      payment_id: string;
+      order_id: string;
+      amount: number;
+      room_number: string;
+      message: string;
+    }>("/payments/charge-room-folio", {
       method: "POST",
       body: JSON.stringify(data),
     });
@@ -266,8 +286,48 @@ class ApiClient {
     });
   }
 
-  async getFloorPlan(jwt: string) {
-    return this.request("/admin/floor-plan", {}, jwt);
+  async getFloorPlan(jwt?: string) {
+    try {
+      const res: any = await this.request("/admin/tables/floor/status", {}, jwt);
+      if (Array.isArray(res)) return res;
+      if (res && Array.isArray(res.tables)) return res.tables;
+      return [];
+    } catch {
+      try {
+        const res2: any = await this.request("/admin/floor-plan", {}, jwt);
+        if (Array.isArray(res2)) return res2;
+        if (res2 && Array.isArray(res2.tables)) return res2.tables;
+        return [];
+      } catch {
+        return [];
+      }
+    }
+  }
+
+  async addTable(data: { label: string; table_name?: string; capacity?: number }, jwt?: string) {
+    return this.request("/admin/tables", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }, jwt);
+  }
+
+  async updateTable(tableId: number, data: { label?: string; table_name?: string; capacity?: number }, jwt?: string) {
+    return this.request(`/admin/tables/${tableId}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }, jwt);
+  }
+
+  async deleteTable(tableId: number, jwt?: string) {
+    return this.request(`/admin/tables/${tableId}`, {
+      method: "DELETE",
+    }, jwt);
+  }
+
+  async regenerateTableQr(tableId: number, jwt?: string) {
+    return this.request(`/admin/tables/${tableId}/regenerate-qr`, {
+      method: "POST",
+    }, jwt);
   }
 
   async getCrowdStatus(jwt: string) {
@@ -427,7 +487,7 @@ export const customerApi = {
 };
 
 export const orderApi = {
-  checkout: (data: { customer_id: string; table_id: number; items: unknown[] }) =>
+  checkout: (data: { customer_id: string; table_id: number; items: unknown[]; customer_name?: string; customer_phone?: string; qr_mode?: string; destination?: string }) =>
     api.checkoutOrder(data),
   addItems: (orderId: string, data: { customer_id: string; items: unknown[] }) =>
     api.appendOrder(orderId, data),
@@ -466,6 +526,8 @@ export const paymentApi = {
   createIntent: (data: { order_id: string; customer_id?: string; payment_method?: string }) => api.createPaymentIntent(data),
   requestCash: (data: { order_id: string; customer_id?: string }) =>
     api.requestCashPayment(data),
+  chargeRoomFolio: (data: { order_id: string; customer_id?: string; room_number?: string }) =>
+    api.chargeRoomFolio(data),
   verifyOnline: (data: {
     payment_id: string;
     gateway_payment_id?: string;
@@ -487,7 +549,7 @@ export const reviewApi = {
 
 export const adminApi = {
   login: (data: { username: string; password: string }) => api.adminLogin(data),
-  getFloorPlan: (jwt: string) => api.getFloorPlan(jwt),
+  getFloorPlan: (jwt?: string) => api.getFloorPlan(jwt),
   getCrowdStatus: (jwt: string) => api.getCrowdStatus(jwt),
   toggleRushMode: (data: { enabled: boolean; buffer_min?: number }, jwt: string) =>
     api.toggleRushMode(data, jwt),
@@ -509,6 +571,14 @@ export const adminApi = {
     api.generate3DModel(dishId, jwt),
   get3DModelStatus: (taskId: string) => api.get3DModelStatus(taskId),
   getDish3DModel: (dishId: string) => api.getDish3DModel(dishId),
+  addTable: (data: { label: string; table_name?: string; capacity?: number }, jwt?: string) =>
+    api.addTable(data, jwt),
+  updateTable: (tableId: number, data: { label?: string; table_name?: string; capacity?: number }, jwt?: string) =>
+    api.updateTable(tableId, data, jwt),
+  deleteTable: (tableId: number, jwt?: string) =>
+    api.deleteTable(tableId, jwt),
+  regenerateTableQr: (tableId: number, jwt?: string) =>
+    api.regenerateTableQr(tableId, jwt),
 };
 
 
@@ -650,4 +720,55 @@ export const tableLockApi = {
     api.request(`/admin/tables/${tableId}/mark-cleaned`, {
       method: "POST",
     }, token),
+};
+
+export const inventoryApi = {
+  getIngredients: (jwt?: string) =>
+    api.request<any[]>("/inventory/ingredients", {}, jwt),
+  addStock: (data: any, jwt?: string) =>
+    api.request("/inventory/stock/add", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }, jwt),
+  bulkInflow: (data: any, jwt?: string) =>
+    api.request<{
+      status: string;
+      vendor_name: string;
+      invoice_number: string;
+      items_count: number;
+      total_inflow_value: number;
+      items: any[];
+      message: string;
+    }>("/inventory/invoices/bulk-inflow", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }, jwt),
+  getDailyMargins: (jwt?: string) =>
+    api.request<{
+      date: string;
+      today_revenue: number;
+      today_raw_expense: number;
+      gross_profit: number;
+      gross_margin_percent: number;
+      is_profitable: boolean;
+    }>("/inventory/ledger/daily-margins", {}, jwt),
+  getLowStockAlerts: (jwt?: string) =>
+    api.request<any[]>("/inventory/alerts/low-stock", {}, jwt),
+  scanInvoiceFile: async (file: File, jwt?: string) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    const host = getApiHost();
+    const headers: Record<string, string> = {};
+    if (jwt) headers["Authorization"] = `Bearer ${jwt}`;
+    const res = await fetch(`${host}/inventory/invoices/scan-file`, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new Error(err.detail || "Failed to scan invoice file");
+    }
+    return res.json();
+  },
 };

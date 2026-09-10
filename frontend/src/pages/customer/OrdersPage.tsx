@@ -69,6 +69,7 @@ export default function OrdersPage() {
   const [trackData, setTrackData] = useState<OrderTrackResponse | null>(null);
   const [etaCountdown, setEtaCountdown] = useState<number | null>(eta_remaining);
   const [loadingTrack, setLoadingTrack] = useState(true);
+  const [approvalCountdown, setApprovalCountdown] = useState<number | null>(null);
 
   // Load order details — ONLY for active order created in current customer session!
   useEffect(() => {
@@ -86,6 +87,9 @@ export default function OrdersPage() {
               updateStatus(data.status as "CONFIRMED" | "COOKING" | "READY" | "SERVED");
               if (data.ai_predicted_eta_min) {
                 setEtaCountdown(data.ai_predicted_eta_min);
+              }
+              if (data.approval_time_left_sec != null) {
+                setApprovalCountdown(data.approval_time_left_sec);
               }
             } else {
               setTrackData(null);
@@ -113,6 +117,9 @@ export default function OrdersPage() {
           updateStatus(data.status as "CONFIRMED" | "COOKING" | "READY" | "SERVED");
           if (data.ai_predicted_eta_min) {
             setEtaCountdown(data.ai_predicted_eta_min);
+          }
+          if (data.approval_time_left_sec != null) {
+            setApprovalCountdown(data.approval_time_left_sec);
           }
         } else {
           clearStaleOrder();
@@ -189,6 +196,21 @@ export default function OrdersPage() {
     }
   }, [etaCountdown, status]);
 
+  // 60-second approval grace countdown
+  useEffect(() => {
+    if (approvalCountdown != null && approvalCountdown > 0 && trackData?.approval_status === "PENDING") {
+      const interval = setInterval(() => {
+        setApprovalCountdown((prev) => {
+          if (prev != null && prev > 1) return prev - 1;
+          // Timer expired — auto-approve on client side
+          setTrackData((td) => td ? { ...td, approval_status: "APPROVED" } : null);
+          return 0;
+        });
+      }, 1000);
+      return () => clearInterval(interval);
+    }
+  }, [approvalCountdown, trackData?.approval_status]);
+
   // Cap ETA dynamically to 1 to 5 minutes range for realistic fast dining experience
   const displayEtaMin = Math.min(5, Math.max(1, etaCountdown || 3));
   const currentStepIndex = steps.findIndex((s) => s.key === (status || "CONFIRMED"));
@@ -230,6 +252,56 @@ export default function OrdersPage() {
         >
           Browse Menu & Order Now
         </button>
+
+        <div
+          onClick={() =>
+            navigate(
+              tenant_slug
+                ? `/r/${tenant_slug}/entertainment`
+                : "/customer/entertainment"
+            )
+          }
+          style={{
+            marginTop: "1.5rem",
+            padding: "0.85rem 1.15rem",
+            background: "#FFFFFF",
+            border: "1.5px solid #E5DFD3",
+            borderRadius: "14px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            cursor: "pointer",
+            boxShadow: "0 4px 14px rgba(0,0,0,0.03)",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "0.65rem",
+              textAlign: "left",
+            }}
+          >
+            <span style={{ fontSize: "1.3rem" }}>♟️</span>
+            <div>
+              <div
+                style={{
+                  fontSize: "0.82rem",
+                  fontWeight: 700,
+                  color: "#1A1A1A",
+                }}
+              >
+                Chef's Entertainment Hub 🎪
+              </div>
+              <div style={{ fontSize: "0.7rem", color: "#8E8373" }}>
+                Play 3-Move Chess & Games on your table
+              </div>
+            </div>
+          </div>
+          <span style={{ fontSize: "0.75rem", fontWeight: 800, color: "#B8962E" }}>
+            Play ➔
+          </span>
+        </div>
       </div>
     );
   }
@@ -268,6 +340,51 @@ export default function OrdersPage() {
         </motion.div>
       )}
 
+      {/* ORDER CALLING TOKEN BANNER */}
+      {trackData && (trackData.token_display || trackData.sub_table_tab) && trackData.approval_status !== "REJECTED" && (
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          style={{
+            background: "linear-gradient(135deg, #1A1A1A 0%, #2D2D2D 100%)",
+            borderRadius: "18px",
+            padding: "1.15rem 1.25rem",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            gap: "0.5rem",
+            boxShadow: "0 6px 20px rgba(0,0,0,0.15)",
+            border: "1px solid rgba(184, 150, 46, 0.3)",
+          }}
+        >
+          {/* Sub-table tab badge */}
+          {trackData.sub_table_tab && (
+            <div style={{ fontSize: "0.65rem", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.12em", color: "#B8962E", background: "rgba(184, 150, 46, 0.15)", padding: "0.2rem 0.7rem", borderRadius: "12px" }}>
+              TABLE {trackData.sub_table_tab}
+            </div>
+          )}
+
+          {/* Big token display */}
+          {trackData.token_display && (
+            <div style={{ fontSize: "2.5rem", fontWeight: 900, color: "#FFFFFF", fontFamily: "'Inter', monospace", letterSpacing: "-0.02em", lineHeight: 1 }}>
+              {trackData.token_display}
+            </div>
+          )}
+
+          {/* Diner name */}
+          {trackData.customer_name && (
+            <div style={{ fontSize: "0.8rem", fontWeight: 700, color: "#E5E0D5" }}>
+              Diner: {trackData.customer_name}
+            </div>
+          )}
+
+          {/* Instruction */}
+          <div style={{ fontSize: "0.7rem", color: "#9E9E9E", textAlign: "center", lineHeight: 1.35, maxWidth: "280px", marginTop: "0.15rem" }}>
+            Show Token {trackData.token_display || ""} or state your name to your server when dishes arrive.
+          </div>
+        </motion.div>
+      )}
+
       {/* Waiter Eye Gate Status Banner */}
       {trackData?.approval_status === "PENDING" && (
         <motion.div
@@ -300,11 +417,13 @@ export default function OrdersPage() {
             <Clock size={22} className="animate-spin" style={{ animationDuration: "4s" }} />
           </div>
           <div>
-            <div style={{ fontSize: "0.85rem", fontWeight: 800, color: "#92400E" }}>
+          <div style={{ fontSize: "0.85rem", fontWeight: 800, color: "#1A1A1A" }}>
               Awaiting Waiter 1-Tap Confirmation
             </div>
             <div style={{ fontSize: "0.75rem", color: "#B45309", marginTop: "2px", lineHeight: "1.2" }}>
-              Our server will glance at your table to confirm. Cooking begins right after!
+              {approvalCountdown != null && approvalCountdown > 0
+                ? `Auto-confirming to kitchen in ${approvalCountdown}s (or waiter 1-tap glance)...`
+                : "Our server will glance at your table to confirm. Cooking begins right after!"}
             </div>
           </div>
         </motion.div>
@@ -432,6 +551,98 @@ export default function OrdersPage() {
           })}
         </div>
       </div>
+
+      {/* ---- Dining Table Entertainment Hub Callout ---- */}
+      <motion.div
+        whileHover={{ scale: 1.01 }}
+        whileTap={{ scale: 0.99 }}
+        onClick={() =>
+          navigate(
+            tenant_slug
+              ? `/r/${tenant_slug}/entertainment`
+              : "/customer/entertainment"
+          )
+        }
+        style={{
+          background: "linear-gradient(135deg, #2D2318 0%, #1A140E 100%)",
+          borderRadius: "18px",
+          padding: "1rem 1.25rem",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          color: "#FFFFFF",
+          cursor: "pointer",
+          boxShadow: "0 6px 20px rgba(184, 150, 46, 0.15)",
+          border: "1.5px solid #C5A572",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: "0.85rem" }}>
+          <div
+            style={{
+              width: "42px",
+              height: "42px",
+              borderRadius: "12px",
+              background: "rgba(197, 165, 114, 0.2)",
+              border: "1px solid #C5A572",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              fontSize: "1.3rem",
+            }}
+          >
+            ♟️
+          </div>
+          <div>
+            <div
+              style={{
+                fontWeight: 800,
+                fontSize: "0.92rem",
+                color: "#FDFBF7",
+                display: "flex",
+                alignItems: "center",
+                gap: "0.4rem",
+              }}
+            >
+              <span>Chef's Entertainment Hub 🎪</span>
+              <span
+                style={{
+                  fontSize: "0.6rem",
+                  background: "#B8962E",
+                  padding: "1px 6px",
+                  borderRadius: "10px",
+                  fontWeight: 800,
+                }}
+              >
+                GAMES
+              </span>
+            </div>
+            <div
+              style={{
+                fontSize: "0.72rem",
+                color: "#C5A572",
+                marginTop: "2px",
+              }}
+            >
+              Play Table Tic-Tac-Toe, Bill Roulette & Chess while your food is cooking!
+            </div>
+          </div>
+        </div>
+        <button
+          style={{
+            background: "linear-gradient(135deg, #B8962E 0%, #967822 100%)",
+            border: "none",
+            borderRadius: "8px",
+            padding: "0.45rem 0.85rem",
+            color: "#FFFFFF",
+            fontSize: "0.75rem",
+            fontWeight: 700,
+            cursor: "pointer",
+            whiteSpace: "nowrap",
+          }}
+        >
+          Play Games ➔
+        </button>
+      </motion.div>
 
       {/* ---- Order Items ---- */}
       {trackData && trackData.items && trackData.items.length > 0 && (() => {

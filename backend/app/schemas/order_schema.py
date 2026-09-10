@@ -19,6 +19,8 @@ class OrderCheckout(BaseModel):
     notes: str | None = None
     qr_mode: str = "DINE"
     destination: str = ""
+    customer_name: str | None = None
+    customer_phone: str | None = None
 
 
 class OrderAppendItems(BaseModel):
@@ -58,6 +60,12 @@ class OrderResponse(BaseModel):
     total_amount: Decimal
     ai_predicted_eta_min: int | None
     claim_code: str | None = None
+    sub_table_tab: str | None = None
+    token_number: int | None = None
+    token_display: str | None = None
+    customer_name: str | None = None
+    customer_phone: str | None = None
+    approval_time_left_sec: int | None = None
     items: list[OrderItemOut] = []
     created_at: datetime
 
@@ -69,8 +77,15 @@ class OrderTrackResponse(BaseModel):
     status: str
     approval_status: str = "APPROVED"
     reject_reason: str | None = None
+    table_id: int | None = None
     ai_predicted_eta_min: int | None
     claim_code: str | None = None
+    sub_table_tab: str | None = None
+    token_number: int | None = None
+    token_display: str | None = None
+    customer_name: str | None = None
+    customer_phone: str | None = None
+    approval_time_left_sec: int | None = None
     cooking_started_at: datetime | None
     ready_at: datetime | None
     served_at: datetime | None

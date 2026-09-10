@@ -6,7 +6,7 @@ import {
   ShoppingCart,
   ClipboardList,
   CreditCard,
-  Star,
+  Gamepad2,
   LogOut,
   Plus,
   Compass,
@@ -21,14 +21,14 @@ const navItems = [
   { id: "cart", label: "Cart", icon: ShoppingCart, path: "cart" },
   { id: "orders", label: "Orders", icon: ClipboardList, path: "orders" },
   { id: "pay", label: "Pay", icon: CreditCard, path: "pay" },
-  { id: "review", label: "Review", icon: Star, path: "review" },
+  { id: "entertainment", label: "Entertainment Hub", icon: Gamepad2, path: "entertainment" },
 ];
 
 export default function TenantCustomerLayout() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const { isRegistered, tenant_slug, tenant_name, name, table_id, clearSession } =
+  const { isRegistered, tenant_slug, tenant_name, name, table_id, destination, clearSession } =
     useSessionStore();
   const { items } = useCartStore();
 
@@ -48,7 +48,11 @@ export default function TenantCustomerLayout() {
   }, [isRegistered, tenant_slug, slug, navigate, pathname]);
 
   const activeTab =
-    navItems.find((item) => pathname.endsWith(`/${item.path}`))?.id || "menu";
+    navItems.find(
+      (item) =>
+        pathname.endsWith(`/${item.path}`) ||
+        (item.id === "entertainment" && pathname.endsWith("/review"))
+    )?.id || "menu";
   const cartCount = items.length;
 
   const handleLogout = () => {
@@ -111,7 +115,8 @@ export default function TenantCustomerLayout() {
                 {tenant_name || slug || "Restaurant"}
               </h1>
               <p style={{ fontSize: "0.7rem", color: "#6B6B6B", margin: "2px 0 0" }}>
-                {name ? `Welcome ${name}` : "Guest"}{table_id ? ` • Table #${table_id}` : ""}
+                {name ? `Welcome ${name}` : "Guest"}
+                {destination ? ` • 🛏️ ${destination}` : table_id ? ` • Table #${table_id}` : ""}
               </p>
             </div>
           </div>

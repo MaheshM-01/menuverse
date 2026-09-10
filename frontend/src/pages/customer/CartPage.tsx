@@ -23,6 +23,7 @@ import {
   Loader2,
   ChefHat,
   CheckCircle2,
+  Hotel,
 } from "lucide-react";
 import { useCartStore } from "../../store/cart-store";
 import { useSessionStore } from "../../store/session-store";
@@ -46,7 +47,7 @@ export default function CartPage() {
   const navigate = useNavigate();
   const { items, running_total, updateQuantity, updateNotes, removeItem } =
     useCartStore();
-  const { customer_id, table_id, tenant_slug, tenant_name, order_mode, setTableId, name, is_phone_verified, table_pin_token } = useSessionStore();
+  const { customer_id, table_id, destination, qr_mode, tenant_slug, tenant_name, order_mode, setTableId, name, phone_number, is_phone_verified, table_pin_token } = useSessionStore();
   const { active_order_id, setActiveOrderId } = useSessionStore();
   const { setOrder } = useOrderStore();
 
@@ -64,7 +65,7 @@ export default function CartPage() {
   const [tableInput, setTableInput] = useState<string>(table_id ? String(table_id) : "");
   const [validatingTable, setValidatingTable] = useState(false);
   const [tableValidation, setTableValidation] = useState<{ valid: boolean; message: string; table_id?: number; is_companion?: boolean } | null>(null);
-  const [isEditingTable, setIsEditingTable] = useState(!table_id && order_mode !== "TAKEAWAY");
+  const [isEditingTable, setIsEditingTable] = useState(!table_id && order_mode !== "TAKEAWAY" && !destination && qr_mode !== "ROOM" && qr_mode !== "ZONE");
 
   const getApiHost = () => {
     return (
@@ -214,7 +215,10 @@ export default function CartPage() {
 
       // Validate Dine-In table before placing order
       if (order_mode !== "TAKEAWAY") {
-        if (!activeTableId || isEditingTable) {
+        if (destination || qr_mode === "ROOM" || qr_mode === "ZONE") {
+          // Room service & zone destination bypasses standee validation
+          activeTableId = activeTableId && activeTableId > 0 ? activeTableId : 1;
+        } else if (!activeTableId || isEditingTable) {
           const validatedId = await handleValidateTable(tableInput);
           if (!validatedId) {
             setError("Please enter a valid table number from your standee before placing your order.");
@@ -288,6 +292,10 @@ export default function CartPage() {
             customer_id: activeCustomerId,
             table_id: activeTableId,
             items: orderItems,
+            customer_name: name || undefined,
+            customer_phone: phone_number || undefined,
+            qr_mode: qr_mode || (destination ? "ROOM" : "DINE"),
+            destination: destination || "",
           })) as OrderResponse;
         }
       } else {
@@ -296,6 +304,10 @@ export default function CartPage() {
           customer_id: activeCustomerId,
           table_id: activeTableId,
           items: orderItems,
+          customer_name: name || undefined,
+          customer_phone: phone_number || undefined,
+          qr_mode: qr_mode || (destination ? "ROOM" : "DINE"),
+          destination: destination || "",
         })) as OrderResponse;
       }
 
@@ -603,7 +615,7 @@ export default function CartPage() {
             Your Dining Cart
           </h1>
           <p style={{ fontSize: "0.75rem", color: "#6B6B6B", margin: "2px 0 0" }}>
-            {table_id ? `Table #${table_id} • ` : ""}{items.length} items to order
+            {destination ? `🏨 ${destination} • ` : table_id ? `Table #${table_id} • ` : ""}{items.length} items to order
           </p>
         </div>
       </div>
@@ -614,8 +626,53 @@ export default function CartPage() {
         </div>
       )}
 
-      {/* DINE-IN TABLE ASSIGNMENT CARD */}
-      {order_mode === "TAKEAWAY" ? (
+      {/* DINE-IN / ROOM SERVICE / DESTINATION CARD */}
+      {destination || qr_mode === "ROOM" || qr_mode === "ZONE" ? (
+        <div
+          style={{
+            padding: "0.95rem 1.25rem",
+            borderRadius: "16px",
+            background: "linear-gradient(135deg, rgba(184, 150, 46, 0.12) 0%, rgba(184, 150, 46, 0.05) 100%)",
+            border: "1.5px solid rgba(184, 150, 46, 0.35)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            boxShadow: "0 4px 14px rgba(184, 150, 46, 0.08)",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "0.85rem" }}>
+            <div
+              style={{
+                width: "44px",
+                height: "44px",
+                borderRadius: "12px",
+                background: "#B8962E",
+                color: "#FFFFFF",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                boxShadow: "0 3px 10px rgba(184, 150, 46, 0.3)",
+              }}
+            >
+              <Hotel size={22} />
+            </div>
+            <div>
+              <p style={{ margin: 0, fontSize: "0.7rem", color: "#846519", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                {qr_mode === "ZONE" ? "Resort Amenity Delivery" : "In-Room Dining Service"}
+              </p>
+              <p style={{ margin: "2px 0 0", fontSize: "1.1rem", fontWeight: 800, color: "#1A1A1A", display: "flex", alignItems: "center", gap: "0.4rem" }}>
+                {destination || (table_id ? `Room ${table_id}` : "Room Service")}
+                <span style={{ fontSize: "0.75rem", color: "#16A34A", fontWeight: 700, display: "inline-flex", alignItems: "center", gap: "2px" }}>
+                  <CheckCircle size={13} /> Verified
+                </span>
+              </p>
+            </div>
+          </div>
+          <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#B8962E", background: "#FFFFFF", padding: "0.3rem 0.7rem", borderRadius: "20px", border: "1px solid rgba(184, 150, 46, 0.3)" }}>
+            Direct Delivery
+          </span>
+        </div>
+      ) : order_mode === "TAKEAWAY" ? (
         <div
           style={{
             padding: "0.85rem 1.15rem",

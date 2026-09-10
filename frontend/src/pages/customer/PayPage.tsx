@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   QrCode,
   Smartphone,
+  Hotel,
 } from "lucide-react";
 import { useSessionStore } from "../../store/session-store";
 import { useOrderStore } from "../../store/order-store";
@@ -22,11 +23,12 @@ type PaymentState = "select" | "processing" | "waiting_cash" | "success";
 
 export default function PayPage() {
   const navigate = useNavigate();
-  const { customer_id, session_token, table_id, active_order_id, tenant_slug } = useSessionStore();
+  const { customer_id, session_token, table_id, destination, qr_mode, active_order_id, tenant_slug } = useSessionStore();
   const { total_amount, markPaid } = useOrderStore();
 
   const [payState, setPayState] = useState<PaymentState>("select");
   const [error, setError] = useState("");
+  const [folioMessage, setFolioMessage] = useState("");
   const [billData, setBillData] = useState<{ subtotal: number; tax: number; total: number } | null>(null);
 
   // Fetch session-isolated bill from backend
@@ -162,6 +164,28 @@ export default function PayPage() {
     }
   };
 
+  const handleRoomFolioPayment = async () => {
+    if (!active_order_id) return;
+    setPayState("processing");
+    setError("");
+
+    try {
+      const res = await paymentApi.chargeRoomFolio({
+        order_id: active_order_id,
+        customer_id: customer_id || undefined,
+        room_number: destination || (table_id ? `Room ${table_id}` : undefined),
+      });
+      setFolioMessage(res.message || `Charged to ${destination || "Room"} Folio successfully!`);
+      setPayState("success");
+      markPaid();
+      setTimeout(() => navigate(tenant_slug ? `/r/${tenant_slug}/review` : "/discover"), 2500);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Room Folio charge failed";
+      setError(message);
+      setPayState("select");
+    }
+  };
+
   const subtotal = billData ? billData.subtotal : total_amount;
   const tax = billData ? billData.tax : subtotal * 0.05;
   const grandTotal = billData ? billData.total : subtotal + tax;
@@ -174,10 +198,10 @@ export default function PayPage() {
             <CheckCircle2 size={48} />
           </div>
           <h2 style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: "1.6rem", fontWeight: 700, color: "#1A1A1A", margin: "0 0 0.5rem" }}>
-            Payment Successful!
+            {folioMessage ? "Charged to Room Folio!" : "Payment Successful!"}
           </h2>
           <p style={{ fontSize: "0.85rem", color: "#6B6B6B" }}>
-            Redirecting to guest feedback review...
+            {folioMessage || "Redirecting to guest feedback review..."}
           </p>
         </motion.div>
       </div>
@@ -207,6 +231,73 @@ export default function PayPage() {
 
   return (
     <div style={{ padding: "1.25rem", paddingBottom: "6rem", display: "flex", flexDirection: "column", gap: "1.25rem", fontFamily: "'Inter', sans-serif" }}>
+      {/* Bill Roulette Companion Callout */}
+      <motion.div
+        initial={{ opacity: 0, y: 5 }}
+        animate={{ opacity: 1, y: 0 }}
+        style={{
+          background: "linear-gradient(135deg, #1C1A17 0%, #2A241C 100%)",
+          borderRadius: "16px",
+          border: "1.5px solid #C5A572",
+          padding: "0.9rem 1rem",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "0.75rem",
+          boxShadow: "0 6px 20px rgba(0,0,0,0.12)",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
+          <div
+            style={{
+              width: "36px",
+              height: "36px",
+              borderRadius: "10px",
+              background: "linear-gradient(135deg, #B8962E 0%, #967822 100%)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              fontSize: "1.2rem",
+              flexShrink: 0,
+            }}
+          >
+            🎲
+          </div>
+          <div>
+            <div style={{ fontSize: "0.82rem", fontWeight: 800, color: "#FAF7EE" }}>
+              Splitting with companions?
+            </div>
+            <div style={{ fontSize: "0.7rem", color: "#C5BCAE", marginTop: "2px" }}>
+              Play <strong>Bill Roulette</strong> to decide who treats! 👑
+            </div>
+          </div>
+        </div>
+
+        <button
+          onClick={() => {
+            const slug = tenant_slug || window.location.pathname.split("/")[2] || "";
+            navigate(`/r/${slug}/entertainment?game=roulette`);
+          }}
+          style={{
+            background: "linear-gradient(135deg, #B8962E 0%, #967822 100%)",
+            border: "none",
+            borderRadius: "10px",
+            padding: "0.5rem 0.85rem",
+            color: "#FFFFFF",
+            fontSize: "0.72rem",
+            fontWeight: 800,
+            cursor: "pointer",
+            display: "flex",
+            alignItems: "center",
+            gap: "0.3rem",
+            whiteSpace: "nowrap",
+            boxShadow: "0 4px 12px rgba(184, 150, 46, 0.3)",
+          }}
+        >
+          <span>Play</span> <ArrowRight size={13} />
+        </button>
+      </motion.div>
+
       {/* Bill Summary */}
       <div style={{ background: "#FFFFFF", borderRadius: "18px", border: "1px solid #E5E0D5", padding: "1.25rem", boxShadow: "0 4px 16px rgba(0,0,0,0.03)" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "1rem" }}>
@@ -239,6 +330,43 @@ export default function PayPage() {
         <h3 style={{ fontSize: "0.75rem", fontWeight: 700, color: "#6B6B6B", textTransform: "uppercase", letterSpacing: "0.08em", margin: 0 }}>
           Select Payment Method
         </h3>
+
+        {/* Charge to Room Bill / Hotel Folio */}
+        {(destination || qr_mode === "ROOM") && (
+          <motion.button
+            onClick={handleRoomFolioPayment}
+            disabled={payState === "processing" || !active_order_id}
+            whileHover={{ y: -2 }}
+            whileTap={{ scale: 0.98 }}
+            style={{
+              padding: "1.25rem",
+              borderRadius: "16px",
+              background: "linear-gradient(135deg, #FBF8F1 0%, #F5EEDC 100%)",
+              border: "1.5px solid #B8962E",
+              boxShadow: "0 4px 16px rgba(184, 150, 46, 0.15)",
+              display: "flex",
+              alignItems: "center",
+              gap: "1rem",
+              cursor: "pointer",
+              textAlign: "left",
+            }}
+          >
+            <div style={{ width: "48px", height: "48px", borderRadius: "12px", background: "#B8962E", color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 3px 10px rgba(184, 150, 46, 0.3)" }}>
+              <Hotel size={24} />
+            </div>
+            <div style={{ flex: 1 }}>
+              <p style={{ fontSize: "0.95rem", fontWeight: 800, color: "#1A1A1A", margin: "0 0 2px" }}>
+                Charge to Room Bill / Hotel Folio
+              </p>
+              <p style={{ fontSize: "0.75rem", color: "#6B6B6B", margin: 0 }}>
+                Settle at front desk upon checkout • {destination || `Room ${table_id || "304"}`}
+              </p>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.25rem", fontSize: "0.7rem", color: "#B8962E", fontWeight: 800, background: "rgba(184, 150, 46, 0.12)", padding: "0.3rem 0.6rem", borderRadius: "12px" }}>
+              Room Folio
+            </div>
+          </motion.button>
+        )}
 
         {/* UPI / Instant QR Code */}
         <motion.button

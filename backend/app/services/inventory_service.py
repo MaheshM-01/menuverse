@@ -119,6 +119,20 @@ async def add_stock(
             / ingredient.current_stock
         ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
+        # Auto-unlock dishes that were 86'd due to this ingredient
+        dish_res = await db.execute(
+            select(Dish)
+            .join(RecipeIngredient, RecipeIngredient.dish_id == Dish.id)
+            .where(
+                RecipeIngredient.ingredient_id == ingredient.id,
+                Dish.is_available == False,
+                Dish.last_86_reason.ilike(f"%{ingredient.name}%"),
+            )
+        )
+        for d in dish_res.scalars().all():
+            d.is_available = True
+            d.last_86_reason = None
+
     await db.flush()
     return txn
 
@@ -134,6 +148,7 @@ async def auto_deduct_for_order(
     
     For each ordered dish, looks up recipe_ingredients and deducts
     proportional quantities from ingredient stock.
+    Auto-locks dishes to 86'd (Sold Out) when any BOM ingredient hits 0.
     """
     transactions = []
 
@@ -165,6 +180,17 @@ async def auto_deduct_for_order(
             ingredient.current_stock = max(
                 Decimal("0"), ingredient.current_stock - deduct_qty
             )
+
+            # Auto-86'd lock if ingredient reached 0
+            if ingredient.current_stock <= Decimal("0"):
+                dish_sub_res = await db.execute(
+                    select(Dish).where(Dish.id == ri.dish_id)
+                )
+                depleted_dish = dish_sub_res.scalar_one_or_none()
+                if depleted_dish and depleted_dish.is_available:
+                    depleted_dish.is_available = False
+                    depleted_dish.last_86_at = datetime.now(timezone.utc)
+                    depleted_dish.last_86_reason = f"Ingredient '{ingredient.name}' depleted to 0"
 
             txn = StockTransaction(
                 tenant_id=tenant_id,

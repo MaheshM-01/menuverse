@@ -120,6 +120,23 @@ export default function KitchenPage({ theme = "gold" }: KitchenProps) {
     return () => clearInterval(interval);
   }, [fetchPending]);
 
+  // Live countdown ticker for pending approvals
+  useEffect(() => {
+    if (pendingApprovals.length === 0) return;
+    const ticker = setInterval(() => {
+      setPendingApprovals((prev) =>
+        prev.map((po) => ({
+          ...po,
+          approval_time_left_sec:
+            po.approval_time_left_sec != null && po.approval_time_left_sec > 0
+              ? po.approval_time_left_sec - 1
+              : 0,
+        }))
+      );
+    }, 1000);
+    return () => clearInterval(ticker);
+  }, [pendingApprovals.length]);
+
   const handleApprove = async (orderId: string) => {
     setApprovingId(orderId);
     try {
@@ -300,16 +317,32 @@ export default function KitchenPage({ theme = "gold" }: KitchenProps) {
                 >
                   <div className="flex items-center justify-between">
                     <span className="px-2 py-0.5 rounded-md bg-amber-500 text-white text-[11px] font-black tracking-wide">
-                      TABLE {po.table_id}
+                      {po.sub_table_tab ? `TABLE ${po.sub_table_tab}` : `TABLE ${po.table_id}`}
+                      {po.token_display ? ` | TOKEN ${po.token_display}` : ""}
                     </span>
                     <span className="text-xs font-extrabold text-[#1A1A1A]">
                       ₹{po.total_amount}
                     </span>
                   </div>
 
+                  {/* Customer name badge */}
+                  {po.customer_name && (
+                    <div className="text-[11px] font-bold text-amber-900">
+                      🧑 Diner: {po.customer_name}
+                    </div>
+                  )}
+
                   <div className="text-[11px] text-gray-600 line-clamp-2">
                     {po.items?.map((it: any) => `${it.quantity}x ${it.dish_name || "Dish"}`).join(", ") || "First order items"}
                   </div>
+
+                  {/* 60s countdown badge */}
+                  {po.approval_time_left_sec != null && po.approval_time_left_sec > 0 && (
+                    <div className="flex items-center gap-1.5 text-[10px] font-bold text-amber-800 bg-amber-100/80 px-2 py-0.5 rounded-full w-fit">
+                      <Clock className="w-3 h-3" />
+                      Auto-release in {po.approval_time_left_sec}s
+                    </div>
+                  )}
 
                   <div className="flex items-center gap-2 pt-1 border-t border-gray-100">
                     <button

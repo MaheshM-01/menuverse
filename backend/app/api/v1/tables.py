@@ -43,6 +43,9 @@ async def get_tenant_info_public(
     stmt = select(Tenant).where(Tenant.slug == slug, Tenant.is_active == True)
     res = await db.execute(stmt)
     tenant = res.scalar_one_or_none()
+    if not tenant and slug and slug.lower() in ("restaurant", "default", "demo", "resto"):
+        res = await db.execute(select(Tenant).where(Tenant.slug == "hot-chill-resto", Tenant.is_active == True))
+        tenant = res.scalar_one_or_none()
 
     if not tenant:
         raise HTTPException(status_code=404, detail="Restaurant not found")
@@ -74,6 +77,9 @@ async def validate_table_number(
     stmt = select(Tenant).where(Tenant.slug == slug, Tenant.is_active == True)
     res = await db.execute(stmt)
     tenant = res.scalar_one_or_none()
+    if not tenant and slug and slug.lower() in ("restaurant", "default", "demo", "resto"):
+        res = await db.execute(select(Tenant).where(Tenant.slug == "hot-chill-resto", Tenant.is_active == True))
+        tenant = res.scalar_one_or_none()
 
     if not tenant:
         raise HTTPException(status_code=404, detail={"valid": False, "message": "Restaurant not found"})
@@ -545,5 +551,134 @@ async def rotate_table_pin(
         "pin_updated_at": table.pin_updated_at.isoformat(),
         "message": f"Table {table.id} PIN successfully rotated.",
     }
+
+
+# ---------------------------------------------------------------------------
+# 12. Create Table (Owner / Manager Action)
+# ---------------------------------------------------------------------------
+class CreateTableRequest(BaseModel):
+    label: str
+    table_name: Optional[str] = None
+    capacity: Optional[int] = 4
+
+
+class UpdateTableRequest(BaseModel):
+    label: Optional[str] = None
+    table_name: Optional[str] = None
+    capacity: Optional[int] = None
+
+
+@router.post("")
+@router.post("/")
+async def create_table_endpoint(
+    body: CreateTableRequest,
+    db: AsyncSession = Depends(get_db),
+    admin: Admin = Depends(get_current_admin),
+):
+    """Owner/Manager creates a new table for their restaurant."""
+    if admin.role not in ("owner", "manager"):
+        raise HTTPException(status_code=403, detail="Only owners and managers can add tables")
+
+    tenant_id = admin.tenant_id
+    if not tenant_id:
+        raise HTTPException(status_code=400, detail="Admin is not assigned to a tenant")
+
+    import secrets
+    table = Table(
+        tenant_id=tenant_id,
+        label=body.label.strip() or "Table",
+        table_name=body.table_name.strip() if body.table_name else None,
+        capacity=max(1, body.capacity or 4),
+        status="EMPTY",
+        is_occupied=False,
+        current_pin=f"{secrets.randbelow(9000) + 1000}",
+    )
+    db.add(table)
+    await db.commit()
+    await db.refresh(table)
+    return {
+        "id": table.id,
+        "label": table.label,
+        "table_name": table.table_name,
+        "capacity": table.capacity,
+        "status": table.status,
+        "current_pin": table.current_pin,
+        "qr_token": str(table.qr_token),
+        "message": f"Table '{table.label}' created successfully",
+    }
+
+
+# ---------------------------------------------------------------------------
+# 13. Update Table (Owner / Manager Action)
+# ---------------------------------------------------------------------------
+@router.put("/{table_id}")
+async def update_table_endpoint(
+    table_id: int,
+    body: UpdateTableRequest,
+    db: AsyncSession = Depends(get_db),
+    admin: Admin = Depends(get_current_admin),
+):
+    """Owner/Manager updates table label, table_name and/or capacity."""
+    if admin.role not in ("owner", "manager"):
+        raise HTTPException(status_code=403, detail="Only owners and managers can update tables")
+
+    stmt = select(Table).where(Table.id == table_id)
+    if admin.tenant_id:
+        stmt = stmt.where(Table.tenant_id == admin.tenant_id)
+    res = await db.execute(stmt)
+    table = res.scalar_one_or_none()
+    if not table:
+        raise HTTPException(status_code=404, detail=f"Table {table_id} not found")
+
+    if body.label is not None and body.label.strip():
+        table.label = body.label.strip()
+    if body.table_name is not None:
+        table.table_name = body.table_name.strip() or None
+    if body.capacity is not None:
+        table.capacity = max(1, body.capacity)
+
+    await db.commit()
+    await db.refresh(table)
+    return {
+        "id": table.id,
+        "label": table.label,
+        "table_name": table.table_name,
+        "capacity": table.capacity,
+        "status": table.status,
+        "message": f"Table '{table.label}' updated successfully",
+    }
+
+
+# ---------------------------------------------------------------------------
+# 14. Delete Table (Owner / Manager Action)
+# ---------------------------------------------------------------------------
+@router.delete("/{table_id}")
+async def delete_table_endpoint(
+    table_id: int,
+    db: AsyncSession = Depends(get_db),
+    admin: Admin = Depends(get_current_admin),
+):
+    """Owner/Manager deletes an empty table."""
+    if admin.role not in ("owner", "manager"):
+        raise HTTPException(status_code=403, detail="Only owners and managers can delete tables")
+
+    stmt = select(Table).where(Table.id == table_id)
+    if admin.tenant_id:
+        stmt = stmt.where(Table.tenant_id == admin.tenant_id)
+    res = await db.execute(stmt)
+    table = res.scalar_one_or_none()
+    if not table:
+        raise HTTPException(status_code=404, detail=f"Table {table_id} not found")
+
+    if table.status not in ("EMPTY", "CLEANING"):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot delete table while status is '{table.status}'. Clear table first.",
+        )
+
+    await db.delete(table)
+    await db.commit()
+    return {"success": True, "message": f"Table {table_id} removed"}
+
 
 

@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     # JWT Auth
     JWT_SECRET_KEY: str = "super-secret-key-change-this-in-production"
     JWT_ALGORITHM: str = "HS256"
-    JWT_EXPIRY_MINUTES: int = 480
+    JWT_EXPIRY_MINUTES: int = 10080  # 7 days for stable admin sessions
 
     # Payment Gateway (gateway-agnostic — swap provider via env)
     PAYMENT_GATEWAY: str = "manual"          # "stripe" | "manual" | "mock"

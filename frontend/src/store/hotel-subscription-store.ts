@@ -75,6 +75,20 @@ export const HOTEL_MODULE_CATALOG: Record<string, FeatureModule> = {
     monthlyPriceINR: 0,
     benefits: ["High-res printable table QR codes", "Contactless guest ordering", "Custom brand color QR styling"],
   },
+  recipes: {
+    id: "recipes",
+    name: "Recipe & BOM Management",
+    description: "Yield-aware recipe costing, Mandi OCR invoice sync & daily expense ledger",
+    iconName: "BookOpen",
+    requiredTier: "PRO",
+    monthlyPriceINR: 1299,
+    benefits: [
+      "Yield-aware recipe Bill of Materials",
+      "Zero-cost client-side Mandi OCR parser",
+      "Automated 86'd dish lock on zero stock",
+      "Daily Mandi expense & kitchen margin ledger",
+    ],
+  },
   offers: {
     id: "offers",
     name: "VIP Offers & Promotions",
@@ -106,12 +120,13 @@ export const useHotelSubscriptionStore = create<HotelSubscriptionState>()(
   persist(
     (set, get) => ({
       activePlan: "PRO",
-      subscribedAddons: ["floor", "kitchen", "payments", "menu", "customers", "qr", "offers"],
+      subscribedAddons: ["floor", "kitchen", "payments", "menu", "recipes", "customers", "qr", "offers"],
       enabledFeatures: {
         floor: true,
         kitchen: true,
         payments: true,
         menu: true,
+        recipes: true,
         analytics: false,
         customers: true,
         qr: true,
@@ -134,7 +149,8 @@ export const useHotelSubscriptionStore = create<HotelSubscriptionState>()(
       isEnabled: (featureId: string) => {
         const state = get();
         if (!state.isSubscribed(featureId)) return false;
-        return state.enabledFeatures[featureId] ?? false;
+        // If not explicitly disabled (false), default to true
+        return state.enabledFeatures[featureId] ?? true;
       },
 
       toggleFeature: (featureId: string) => {

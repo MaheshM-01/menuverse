@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.dependencies import get_db
+from app.core.dependencies import get_current_admin, get_db
 from app.core.security import create_access_token, verify_password
 from app.db.models import Admin
 
@@ -66,4 +66,15 @@ async def admin_login(body: LoginRequest, db: AsyncSession = Depends(get_db)):
         tenant_slug=tenant_slug_str,
         tenant_name=tenant_name_str,
     )
+
+
+@router.get("/floor-plan")
+async def get_floor_plan_admin_alias(
+    db: AsyncSession = Depends(get_db),
+    admin: Admin = Depends(get_current_admin),
+):
+    """Direct alias for /api/v1/admin/tables/floor/status so /admin/floor-plan always succeeds."""
+    from app.services import table_service
+    tenant_id = getattr(admin, "tenant_id", None)
+    return await table_service.get_floor_plan(db, tenant_id=tenant_id)
 

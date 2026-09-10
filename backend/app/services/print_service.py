@@ -114,7 +114,19 @@ class PrinterTemplateEngine:
         buf.extend(d.bold(True, brand))
         order_no = data.get("order_number", "#---")
         table_no = data.get("table_number", "Takeaway")
-        buf.extend(f"KOT #{order_no}   TABLE: {table_no}\n".encode("utf-8"))
+        destination = data.get("destination", "")
+        qr_mode = data.get("qr_mode", "DINE")
+
+        if destination or qr_mode in ["ROOM", "ZONE"]:
+            dest_header = destination if destination else f"{qr_mode} SERVICE"
+            buf.extend(d.align("center", brand))
+            buf.extend(d.double_size(True, brand))
+            buf.extend(f"*** {dest_header.upper()} ***\n".encode("utf-8"))
+            buf.extend(d.double_size(False, brand))
+            buf.extend(d.align("left", brand))
+            buf.extend(f"KOT #{order_no}   SERVICE: {qr_mode}   DEST: {dest_header}\n".encode("utf-8"))
+        else:
+            buf.extend(f"KOT #{order_no}   TABLE: {table_no}\n".encode("utf-8"))
         buf.extend(d.bold(False, brand))
 
         server = data.get("server_name", "Captain")

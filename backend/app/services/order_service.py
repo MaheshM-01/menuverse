@@ -8,7 +8,7 @@ Safe & resilient dish lookup, customer validation, and automatic table state man
 """
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -31,16 +31,20 @@ async def create_order(
     qr_mode: str = "DINE",
     destination: str = "",
     is_remote_flagged: bool = False,
+    customer_name: str | None = None,
+    customer_phone: str | None = None,
 ) -> Order:
     """
     Create first order (checkout):
     1. Fetch dish prices and prep times (with automatic fallback/creation for missing dish IDs)
-    2. Create order + order items
-    3. Predict ETA using ML model
-    4. Update table status → FOOD_COOKING (if APPROVED/AUTO) or OCCUPIED_BROWSING (if PENDING)
+    2. Allocate Sub-Table Tab (e.g. 5-A, 5-B) for customer session isolation
+    3. Generate Daily Sequential Token Number (e.g. #042)
+    4. Create order + order items
+    5. Predict ETA using ML model
+    6. Update table status → FOOD_COOKING (if APPROVED/AUTO) or OCCUPIED_BROWSING (if PENDING)
     """
     # 0. Ensure Customer exists in DB (auto-create if missing to avoid FK error)
-    # Check if Table already has an active order in CONFIRMED or COOKING status
+    # Check if Table already has an active order in CONFIRMED or COOKING status for THIS customer
     active_order_res = await db.execute(
         select(Order)
         .options(selectinload(Order.items))
@@ -54,6 +58,10 @@ async def create_order(
     )
     existing_active_order = active_order_res.scalar_one_or_none()
     if existing_active_order:
+        if customer_name and not existing_active_order.customer_name:
+            existing_active_order.customer_name = customer_name
+        if customer_phone and not existing_active_order.customer_phone:
+            existing_active_order.customer_phone = customer_phone
         return await append_items(
             db=db,
             order_id=existing_active_order.id,
@@ -140,6 +148,52 @@ async def create_order(
             special_notes=item.get("special_notes"),
         ))
 
+    # 2a. Allocate Sub-Table Tab (e.g. Table 5-A, 5-B, 5-C)
+    sub_table_tab = f"{table_id}-A"
+    other_tabs_res = await db.execute(
+        select(Order.sub_table_tab).where(
+            Order.table_id == table_id,
+            Order.customer_id != customer_id,
+            Order.status.in_(["CONFIRMED", "COOKING", "READY", "SERVED"]),
+        )
+    )
+    used_tabs = {r[0] for r in other_tabs_res.all() if r[0]}
+    letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    for letter in letters:
+        candidate = f"{table_id}-{letter}"
+        if candidate not in used_tabs and letter not in used_tabs:
+            sub_table_tab = candidate
+            break
+
+    # 2b. Generate Daily Sequential Token Number (e.g. #042)
+    now_utc = datetime.now(timezone.utc)
+    start_of_today = datetime(now_utc.year, now_utc.month, now_utc.day, tzinfo=timezone.utc)
+    from sqlalchemy import func
+    max_tok_res = await db.execute(
+        select(func.max(Order.token_number)).where(
+            Order.tenant_id == tenant_id,
+            Order.created_at >= start_of_today,
+        )
+    )
+    max_tok = max_tok_res.scalar()
+    token_number = (max_tok or 0) + 1
+
+    # 2c. Bind Customer Name and Phone
+    final_cust_name = customer_name
+    final_cust_phone = customer_phone
+    if cust_obj:
+        if customer_name and cust_obj.name in ("Guest", "Customer", ""):
+            cust_obj.name = customer_name
+        elif not final_cust_name:
+            final_cust_name = cust_obj.name
+
+        if customer_phone and not cust_obj.phone:
+            cust_obj.phone = customer_phone
+        elif not final_cust_phone:
+            final_cust_phone = cust_obj.phone
+    if not final_cust_name:
+        final_cust_name = "Guest"
+
     # 3. Predict ETA
     eta = predictor.predict(
         queue_active_orders=queue_active_orders,
@@ -154,6 +208,10 @@ async def create_order(
         customer_id=customer_id,
         table_id=table_id,
         claim_code=f"TAB{table_id}-{secrets.randbelow(9000) + 1000}",
+        sub_table_tab=sub_table_tab,
+        token_number=token_number,
+        customer_name=final_cust_name,
+        customer_phone=final_cust_phone,
         status="CONFIRMED",
         approval_status=approval_status,
         qr_mode=qr_mode,
@@ -359,10 +417,13 @@ async def append_items(
 
 
 async def get_order_with_items(db: AsyncSession, order_id: uuid.UUID) -> Order | None:
-    """Fetch order by ID with items and dishes eagerly loaded for live tracking."""
+    """Fetch order by ID with items, dishes, and customer eagerly loaded for live tracking."""
     result = await db.execute(
         select(Order)
-        .options(selectinload(Order.items).selectinload(OrderItem.dish))
+        .options(
+            selectinload(Order.items).selectinload(OrderItem.dish),
+            selectinload(Order.customer),
+        )
         .where(Order.id == order_id)
         .execution_options(populate_existing=True)
     )
@@ -565,5 +626,59 @@ async def reject_order(
 
     await db.commit()
     return await get_order_with_items(db, order.id) or order
+
+
+async def auto_release_expired_pending_orders(
+    db: AsyncSession, tenant_id: uuid.UUID | None = None
+) -> list[Order]:
+    """
+    60-second Grace Period Auto-Release Timer:
+    Auto-approves pending orders older than 60 seconds if waiter has not rejected.
+    Prevents bottleneck for kitchen during peak rush.
+    """
+    threshold_time = datetime.now(timezone.utc) - timedelta(seconds=60)
+    stmt = (
+        select(Order)
+        .options(selectinload(Order.items).selectinload(OrderItem.dish), selectinload(Order.customer))
+        .where(
+            Order.approval_status == "PENDING",
+            Order.created_at <= threshold_time,
+        )
+    )
+    if tenant_id:
+        stmt = stmt.where(Order.tenant_id == tenant_id)
+
+    res = await db.execute(stmt)
+    expired_orders = list(res.scalars().all())
+
+    if not expired_orders:
+        return []
+
+    for ord_obj in expired_orders:
+        ord_obj.approval_status = "APPROVED"
+        if ord_obj.status == "CONFIRMED":
+            ord_obj.status = "COOKING"
+            ord_obj.cooking_started_at = datetime.now(timezone.utc)
+
+        # Update table status
+        tbl_res = await db.execute(select(Table).where(Table.id == ord_obj.table_id))
+        tbl = tbl_res.scalar_one_or_none()
+        if tbl:
+            tbl.is_occupied = True
+            tbl.status = "FOOD_COOKING"
+
+        # Log status transition
+        db.add(
+            OrderStatusLog(
+                order_id=ord_obj.id,
+                old_status="CONFIRMED",
+                new_status="COOKING",
+                changed_by="auto_release_grace_timer",
+            )
+        )
+
+    await db.commit()
+    return expired_orders
+
 
 

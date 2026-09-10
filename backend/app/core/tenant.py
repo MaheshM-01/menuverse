@@ -24,6 +24,36 @@ from app.db.models import Tenant
 from app.db.session import get_db
 
 
+PRIMARY_TENANT_SLUG = "hot-chill-resto"
+GENERIC_TENANT_SLUGS = {"restaurant", "default", "demo", "resto"}
+
+
+async def _resolve_slug_or_alias(slug_val: str, db: AsyncSession) -> Optional[Tenant]:
+    if not slug_val:
+        return None
+    # 1. Exact match
+    res = await db.execute(
+        select(Tenant).where(Tenant.slug == slug_val, Tenant.is_active == True)
+    )
+    tenant = res.scalar_one_or_none()
+    if tenant:
+        return tenant
+    # 2. Generic alias resolution (e.g. /r/restaurant -> flagship restaurant)
+    if slug_val.lower() in GENERIC_TENANT_SLUGS:
+        res = await db.execute(
+            select(Tenant).where(Tenant.slug == PRIMARY_TENANT_SLUG, Tenant.is_active == True)
+        )
+        tenant = res.scalar_one_or_none()
+        if tenant:
+            return tenant
+        # Fallback to first active tenant if primary not found
+        res = await db.execute(
+            select(Tenant).where(Tenant.is_active == True).limit(1)
+        )
+        return res.scalar_one_or_none()
+    return None
+
+
 # ---------------------------------------------------------------------------
 # Tenant Resolution Logic
 # ---------------------------------------------------------------------------
@@ -58,10 +88,7 @@ async def resolve_tenant_from_request(
     # 2. Tenant slug header
     slug_header = request.headers.get("X-Tenant-Slug")
     if slug_header:
-        result = await db.execute(
-            select(Tenant).where(Tenant.slug == slug_header, Tenant.is_active == True)
-        )
-        tenant = result.scalar_one_or_none()
+        tenant = await _resolve_slug_or_alias(slug_header, db)
         if tenant:
             return tenant
 
@@ -86,10 +113,7 @@ async def resolve_tenant_from_request(
                     return tenant
             token_slug = payload.get("tenant_slug")
             if token_slug:
-                result = await db.execute(
-                    select(Tenant).where(Tenant.slug == token_slug, Tenant.is_active == True)
-                )
-                tenant = result.scalar_one_or_none()
+                tenant = await _resolve_slug_or_alias(token_slug, db)
                 if tenant:
                     return tenant
         except Exception:
@@ -100,12 +124,7 @@ async def resolve_tenant_from_request(
     if path.startswith("/r/"):
         slug = path.split("/")[2] if len(path.split("/")) > 2 else None
         if slug:
-            result = await db.execute(
-                select(Tenant).where(
-                    Tenant.slug == slug, Tenant.is_active == True
-                )
-            )
-            tenant = result.scalar_one_or_none()
+            tenant = await _resolve_slug_or_alias(slug, db)
             if tenant:
                 return tenant
 
@@ -115,12 +134,7 @@ async def resolve_tenant_from_request(
     if len(parts) >= 3:
         subdomain = parts[0]
         if subdomain not in ("www", "api", "admin"):
-            result = await db.execute(
-                select(Tenant).where(
-                    Tenant.slug == subdomain, Tenant.is_active == True
-                )
-            )
-            tenant = result.scalar_one_or_none()
+            tenant = await _resolve_slug_or_alias(subdomain, db)
             if tenant:
                 return tenant
 
@@ -138,10 +152,7 @@ async def resolve_tenant_from_request(
     # 7. Query parameters: ?tenant_slug=xxx or ?tenant_id=xxx
     qp_slug = request.query_params.get("tenant_slug")
     if qp_slug:
-        result = await db.execute(
-            select(Tenant).where(Tenant.slug == qp_slug, Tenant.is_active == True)
-        )
-        tenant = result.scalar_one_or_none()
+        tenant = await _resolve_slug_or_alias(qp_slug, db)
         if tenant:
             return tenant
 

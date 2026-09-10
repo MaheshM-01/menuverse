@@ -2,6 +2,7 @@
 
 import json
 import uuid
+from datetime import datetime, timezone, timedelta
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from sqlalchemy import select
@@ -220,9 +221,19 @@ async def checkout(
             approval_status=approval_status,
             qr_mode=getattr(body, "qr_mode", "DINE") or "DINE",
             destination=getattr(body, "destination", "") or "",
+            customer_name=getattr(body, "customer_name", None),
+            customer_phone=getattr(body, "customer_phone", None),
         )
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+    now_utc = datetime.now(timezone.utc)
+    order.token_display = f"#{order.token_number:03d}" if order.token_number else None
+    order.approval_time_left_sec = (
+        max(0, int(60 - (now_utc - order.created_at).total_seconds()))
+        if order.approval_status == "PENDING"
+        else None
+    )
 
     t_id = str(order.tenant_id)
     if order.approval_status == "PENDING":
@@ -231,6 +242,10 @@ async def checkout(
             "tenant_id": t_id,
             "order_id": str(order.id),
             "table_id": body.table_id,
+            "sub_table_tab": order.sub_table_tab,
+            "token_number": order.token_number,
+            "token_display": order.token_display,
+            "customer_name": order.customer_name,
             "total": str(order.total_amount),
             "approval_status": "PENDING",
             "items": [{"dish_id": str(i.dish_id), "qty": i.quantity} for i in body.items],
@@ -252,6 +267,11 @@ async def checkout(
             "event": "order_confirmed",
             "tenant_id": t_id,
             "order_id": str(order.id),
+            "table_id": body.table_id,
+            "sub_table_tab": order.sub_table_tab,
+            "token_number": order.token_number,
+            "token_display": order.token_display,
+            "customer_name": order.customer_name,
             "status": "CONFIRMED",
             "approval_status": order.approval_status,
             "eta": order.ai_predicted_eta_min,
@@ -262,6 +282,10 @@ async def checkout(
             "tenant_id": t_id,
             "order_id": str(order.id),
             "table_id": body.table_id,
+            "sub_table_tab": order.sub_table_tab,
+            "token_number": order.token_number,
+            "token_display": order.token_display,
+            "customer_name": order.customer_name,
             "approval_status": order.approval_status,
             "items": [{"dish_id": str(i.dish_id), "qty": i.quantity} for i in body.items],
         })
@@ -354,13 +378,41 @@ async def add_items(
     await redis.publish(f"ws:{t_id}:kitchen", update_payload)
     await redis.publish("ws:kitchen", update_payload)
 
+    return build_order_track_response(order)
+
+
+def build_order_track_response(order: Order) -> OrderTrackResponse:
+    now_utc = datetime.now(timezone.utc)
+    time_left = None
+    if order.approval_status == "PENDING" and order.created_at:
+        elapsed = (now_utc - order.created_at).total_seconds()
+        if elapsed >= 60:
+            order.approval_status = "APPROVED"
+            if order.status == "CONFIRMED":
+                order.status = "COOKING"
+                order.cooking_started_at = now_utc
+            time_left = 0
+        else:
+            time_left = max(0, int(60 - elapsed))
+
+    tok_disp = f"#{order.token_number:03d}" if order.token_number else None
+    c_name = order.customer_name or (order.customer.name if getattr(order, "customer", None) else "Guest")
+    c_phone = order.customer_phone or (order.customer.phone if getattr(order, "customer", None) else None)
+
     return OrderTrackResponse(
         order_id=order.id,
         status=order.status,
         approval_status=order.approval_status or "APPROVED",
         reject_reason=order.reject_reason,
+        table_id=order.table_id,
         ai_predicted_eta_min=order.ai_predicted_eta_min,
         claim_code=order.claim_code,
+        sub_table_tab=order.sub_table_tab or (f"{order.table_id}-A" if order.table_id else "1-A"),
+        token_number=order.token_number,
+        token_display=tok_disp,
+        customer_name=c_name,
+        customer_phone=c_phone,
+        approval_time_left_sec=time_left,
         cooking_started_at=order.cooking_started_at,
         ready_at=order.ready_at,
         served_at=order.served_at,
@@ -388,27 +440,7 @@ async def track_order(order_id: uuid.UUID, request: Request, db: AsyncSession = 
     if tenant and order.tenant_id != tenant.id:
         raise HTTPException(status_code=403, detail="Order belongs to a different restaurant")
 
-    return OrderTrackResponse(
-        order_id=order.id,
-        status=order.status,
-        approval_status=order.approval_status or "APPROVED",
-        reject_reason=order.reject_reason,
-        ai_predicted_eta_min=order.ai_predicted_eta_min,
-        claim_code=order.claim_code,
-        cooking_started_at=order.cooking_started_at,
-        ready_at=order.ready_at,
-        served_at=order.served_at,
-        total_amount=order.total_amount,
-        items=[{
-            "id": i.id,
-            "dish_id": i.dish_id,
-            "dish_name": i.dish.name if i.dish else "Delicious Dish",
-            "quantity": i.quantity,
-            "unit_price": i.unit_price,
-            "subtotal": i.subtotal,
-            "special_notes": i.special_notes,
-        } for i in order.items],
-    )
+    return build_order_track_response(order)
 
 
 @router.get("/pending-approvals", response_model=list[OrderResponse])
@@ -418,9 +450,12 @@ async def get_pending_approvals(
     admin: Admin = Depends(get_current_admin),
 ):
     """Staff fetches all orders currently pending Waiter Eye Confirmation."""
+    # First auto-release any expired pending orders (>60s)
+    await order_service.auto_release_expired_pending_orders(db, tenant_id=admin.tenant_id)
+
     stmt = (
         select(Order)
-        .options(selectinload(Order.items).selectinload(OrderItem.dish))
+        .options(selectinload(Order.items).selectinload(OrderItem.dish), selectinload(Order.customer))
         .where(
             Order.approval_status == "PENDING",
             Order.status == "CONFIRMED",
@@ -430,7 +465,16 @@ async def get_pending_approvals(
         stmt = stmt.where(Order.tenant_id == admin.tenant_id)
     stmt = stmt.order_by(Order.created_at.asc())
     res = await db.execute(stmt)
-    return res.scalars().all()
+    orders = res.scalars().all()
+
+    now_utc = datetime.now(timezone.utc)
+    for o in orders:
+        o.token_display = f"#{o.token_number:03d}" if o.token_number else None
+        elapsed = (now_utc - o.created_at).total_seconds()
+        o.approval_time_left_sec = max(0, int(60 - elapsed))
+        if not o.customer_name and getattr(o, "customer", None):
+            o.customer_name = o.customer.name
+    return orders
 
 
 @router.get("/my-active", response_model=OrderTrackResponse)
@@ -458,7 +502,7 @@ async def get_my_active_order(
 
     stmt = (
         select(Order)
-        .options(selectinload(Order.items).selectinload(OrderItem.dish))
+        .options(selectinload(Order.items).selectinload(OrderItem.dish), selectinload(Order.customer))
         .where(
             Order.customer_id == target_customer_id,
             Order.status.in_(["CONFIRMED", "COOKING", "READY", "SERVED"])
@@ -475,26 +519,7 @@ async def get_my_active_order(
     if order is None:
         raise HTTPException(status_code=404, detail="No active order for this session")
 
-    return OrderTrackResponse(
-        order_id=order.id,
-        status=order.status,
-        approval_status=order.approval_status or "APPROVED",
-        reject_reason=order.reject_reason,
-        ai_predicted_eta_min=order.ai_predicted_eta_min,
-        cooking_started_at=order.cooking_started_at,
-        ready_at=order.ready_at,
-        served_at=order.served_at,
-        total_amount=order.total_amount,
-        items=[{
-            "id": i.id,
-            "dish_id": i.dish_id,
-            "dish_name": i.dish.name if i.dish else "Delicious Dish",
-            "quantity": i.quantity,
-            "unit_price": i.unit_price,
-            "subtotal": i.subtotal,
-            "special_notes": i.special_notes,
-        } for i in order.items],
-    )
+    return build_order_track_response(order)
 
 
 @router.get("/table/{table_id}/active", response_model=OrderTrackResponse)
@@ -510,26 +535,7 @@ async def get_active_table_order(
     if order is None:
         raise HTTPException(status_code=404, detail="No active order for this table")
 
-    return OrderTrackResponse(
-        order_id=order.id,
-        status=order.status,
-        approval_status=order.approval_status or "APPROVED",
-        reject_reason=order.reject_reason,
-        ai_predicted_eta_min=order.ai_predicted_eta_min,
-        cooking_started_at=order.cooking_started_at,
-        ready_at=order.ready_at,
-        served_at=order.served_at,
-        total_amount=order.total_amount,
-        items=[{
-            "id": i.id,
-            "dish_id": i.dish_id,
-            "dish_name": i.dish.name if i.dish else "Delicious Dish",
-            "quantity": i.quantity,
-            "unit_price": i.unit_price,
-            "subtotal": i.subtotal,
-            "special_notes": i.special_notes,
-        } for i in order.items],
-    )
+    return build_order_track_response(order)
 
 
 

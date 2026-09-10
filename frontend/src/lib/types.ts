@@ -87,6 +87,8 @@ export interface OrderCheckoutReq {
   customer_id: string;
   table_id: number;
   items: OrderItemCreate[];
+  customer_name?: string;
+  customer_phone?: string;
 }
 
 export interface OrderAppendReq {
@@ -116,6 +118,13 @@ export interface OrderResponse {
   reject_reason?: string | null;
   total_amount: string;
   ai_predicted_eta_min: number | null;
+  claim_code?: string | null;
+  sub_table_tab?: string | null;
+  token_number?: number | null;
+  token_display?: string | null;
+  customer_name?: string | null;
+  customer_phone?: string | null;
+  approval_time_left_sec?: number | null;
   items: OrderItemResponse[];
   created_at: string;
 }
@@ -129,6 +138,16 @@ export interface OrderTrackResponse {
   table_id: number;
   ai_predicted_eta_min: number | null;
   total_amount: string;
+  claim_code?: string | null;
+  sub_table_tab?: string | null;
+  token_number?: number | null;
+  token_display?: string | null;
+  customer_name?: string | null;
+  customer_phone?: string | null;
+  approval_time_left_sec?: number | null;
+  cooking_started_at?: string | null;
+  ready_at?: string | null;
+  served_at?: string | null;
   created_at: string;
   items: OrderItemResponse[];
 }
@@ -203,6 +222,57 @@ export interface TableStatus {
 
 export interface FloorPlanResponse {
   tables: TableStatus[];
+}
+
+// --- Sub-Table Tab Session (for Floor Plan multi-diner breakdown) ---
+export interface SubTableTabSession {
+  customer_id: string;
+  name: string;
+  phone?: string | null;
+  sub_table_tab: string;
+  token_number: number | null;
+  token_display: string | null;
+  order_id: string | null;
+  order_status: string;
+  approval_status: string;
+  total_amount: number;
+  payment_status: "PAID" | "PENDING";
+}
+
+export interface FloorPlanTable {
+  id: number;
+  label: string;
+  table_name?: string | null;
+  capacity: number;
+  is_occupied: boolean;
+  status: string;
+  current_customer_name: string | null;
+  qr_version: number;
+  qr_token: string;
+  active_sessions_count: number;
+  active_sessions: Array<{ customer_id: string; name: string; status: string }>;
+  sub_tables: SubTableTabSession[];
+  running_total: number;
+  occupied_since: string | null;
+  seated_duration_min: number;
+}
+
+// --- Pending Approval Order (for Kitchen Waiter Eye Gate) ---
+export interface PendingApprovalOrder {
+  id: string;
+  customer_id: string;
+  table_id: number;
+  status: string;
+  approval_status: string;
+  total_amount: string;
+  sub_table_tab?: string | null;
+  token_number?: number | null;
+  token_display?: string | null;
+  customer_name?: string | null;
+  customer_phone?: string | null;
+  approval_time_left_sec?: number | null;
+  items: OrderItemResponse[];
+  created_at: string;
 }
 
 export interface CrowdStatusResponse {

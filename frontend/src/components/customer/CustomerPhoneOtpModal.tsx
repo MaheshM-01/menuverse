@@ -58,6 +58,10 @@ export const CustomerPhoneOtpModal: React.FC<CustomerPhoneOtpModalProps> = ({
       setError("Please enter a valid 10-digit mobile number");
       return;
     }
+    if (!name.trim()) {
+      setError("Please enter your name so the kitchen can identify and serve your table.");
+      return;
+    }
 
     setLoading(true);
     setError(null);
@@ -119,6 +123,9 @@ export const CustomerPhoneOtpModal: React.FC<CustomerPhoneOtpModalProps> = ({
       );
 
       setPhoneVerified(res.phone, res.customer_id);
+      if (name.trim()) {
+        useSessionStore.setState({ name: name.trim() });
+      }
       onSuccess(res.phone, res.customer_id);
       onClose();
     } catch (err: any) {
@@ -213,14 +220,15 @@ export const CustomerPhoneOtpModal: React.FC<CustomerPhoneOtpModalProps> = ({
                   </div>
 
                   <div>
-                    <label className="text-xs font-medium text-neutral-300">Name (Optional)</label>
+                    <label className="text-xs font-medium text-neutral-300">Your Name <span className="text-rose-400">*</span></label>
                     <input
                       type="text"
-                      placeholder="Your name"
+                      placeholder="Enter your name (required)"
                       value={name}
-                      onChange={(e) => setName(e.target.value)}
+                      onChange={(e) => { setName(e.target.value); setError(null); }}
                       className="w-full px-3 py-2.5 mt-1 text-sm bg-white/5 border border-white/10 rounded-xl outline-none text-white placeholder:text-neutral-500 focus:border-emerald-500/60 focus:ring-2 focus:ring-emerald-500/20"
                     />
+                    <p className="mt-1 text-[10px] text-neutral-500">Kitchen & server will use your name to identify your order at the table.</p>
                   </div>
 
                   {/* DPDP Consent */}
@@ -246,7 +254,7 @@ export const CustomerPhoneOtpModal: React.FC<CustomerPhoneOtpModalProps> = ({
 
                 <button
                   onClick={handleSendOtp}
-                  disabled={loading || phone.replace(/\D/g, "").length < 10}
+                  disabled={loading || phone.replace(/\D/g, "").length < 10 || !name.trim()}
                   className="flex items-center justify-center w-full py-3.5 px-4 mt-5 font-semibold text-neutral-950 transition-all rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 hover:brightness-110 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none shadow-lg shadow-emerald-500/20"
                 >
                   {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : "Send Verification Code"}

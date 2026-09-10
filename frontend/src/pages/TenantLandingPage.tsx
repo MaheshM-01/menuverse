@@ -27,6 +27,25 @@ export default function TenantLandingPage() {
   // Mode Selection: DINE_IN | TAKEAWAY | PRE_BOOKING
   const [orderMode, setOrderMode] = useState<"DINE_IN" | "TAKEAWAY" | "PRE_BOOKING">("DINE_IN");
 
+  // Destination & QR Mode detection for Hotel Rooms and Zones
+  const searchParams = new URLSearchParams(window.location.search);
+  const rawDest =
+    searchParams.get("dest") ||
+    searchParams.get("room") ||
+    searchParams.get("cabana") ||
+    searchParams.get("destination");
+  const initialDestination = rawDest
+    ? rawDest.toLowerCase().startsWith("room") ||
+      rawDest.toLowerCase().startsWith("cabana") ||
+      rawDest.toLowerCase().startsWith("suite")
+      ? rawDest
+      : `Room ${rawDest}`
+    : null;
+  const [destination] = useState<string | null>(initialDestination);
+  const [qrMode] = useState<string>(
+    searchParams.get("mode") || (initialDestination ? "ROOM" : "DINE")
+  );
+
   // Pre-Booking Date & Time State
   const [resDate, setResDate] = useState(() => new Date().toISOString().split("T")[0]);
   const [resTime, setResTime] = useState("19:30");
@@ -182,6 +201,8 @@ export default function TenantLandingPage() {
         name: res.name || name.trim(),
         phone_number: phone.trim() || undefined,
         table_id: res.table_id || activeTableId,
+        destination: destination,
+        qr_mode: qrMode,
         order_mode: orderMode,
         tenant_slug: targetSlug,
         tenant_name: restaurantName,
@@ -204,6 +225,8 @@ export default function TenantLandingPage() {
         name: name.trim(),
         phone_number: phone.trim() || undefined,
         table_id: activeTableId,
+        destination: destination,
+        qr_mode: qrMode,
         order_mode: orderMode,
         tenant_slug: targetSlug,
         tenant_name: restaurantName,

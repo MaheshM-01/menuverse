@@ -86,6 +86,16 @@ export const useAdminStore = create<AdminState>()(
     }),
     {
       name: "restaurant_admin_auth",
+      onRehydrateStorage: () => (state) => {
+        if (state && state.jwt && !state.tenant_slug) {
+          try {
+            const payload = JSON.parse(atob(state.jwt.split(".")[1]));
+            if (payload?.tenant_slug) state.tenant_slug = payload.tenant_slug;
+            if (payload?.tenant_id) state.tenant_id = payload.tenant_id;
+            if (payload?.tenant_name) state.tenant_name = payload.tenant_name;
+          } catch {}
+        }
+      },
     }
   )
 );

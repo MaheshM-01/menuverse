@@ -23,6 +23,7 @@ import {
   FileSpreadsheet,
 } from "lucide-react";
 import { useAdminStore } from "../../store/admin-store";
+import { DailyExpenseLedger } from "../../components/inventory/DailyExpenseLedger";
 
 interface Ingredient {
   id: string;
@@ -83,7 +84,7 @@ export default function RecipeBOMPage() {
   const preselectedDishId = searchParams.get("dishId") || "";
 
   const { jwt } = useAdminStore();
-  const [activeTab, setActiveTab] = useState<"builder" | "subrecipes" | "prep" | "audit">("builder");
+  const [activeTab, setActiveTab] = useState<"builder" | "subrecipes" | "prep" | "audit" | "mandi_ledger">("builder");
 
   // State
   const [dishes, setDishes] = useState<any[]>([]);
@@ -426,6 +427,7 @@ export default function RecipeBOMPage() {
           { id: "subrecipes", label: "Sub-Recipes (Prep Bases)", icon: Layers },
           { id: "prep", label: "Kitchen Prep Sheet", icon: ClipboardList },
           { id: "audit", label: "Physical Stock Audit", icon: FileSpreadsheet },
+          { id: "mandi_ledger", label: "Mandi Ledger & OCR", icon: TrendingUp },
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -825,6 +827,11 @@ export default function RecipeBOMPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* TAB 5: MANDI LEDGER & INVOICE OCR */}
+      {activeTab === "mandi_ledger" && (
+        <DailyExpenseLedger />
       )}
 
       {/* MODAL: ADD INGREDIENT */}
