@@ -125,16 +125,28 @@ def run_benchmark():
             "elapsed_sec": round(elapsed, 2),
         })
 
-    # Summary Scorecard
+    # Summary Scorecard by Category
     print("\n" + "=" * 80)
-    print(" [SCORECARD] BENCHMARK EVALUATION RESULTS")
+    print(" [SCORECARD] BENCHMARK EVALUATION RESULTS BY CATEGORY (25 DOCUMENTS)")
     print("=" * 80)
-    print(f"{'Receipt Type':<25} | {'Expected':<8} | {'Matched':<8} | {'Recall %':<10} | {'Status':<8}")
+    print(f"{'Category / Document':<36} | {'Expected':<8} | {'Matched':<8} | {'Recall %':<10} | {'Status':<8}")
     print("-" * 80)
 
+    from collections import defaultdict
+    category_groups = defaultdict(list)
     for res in results_table:
-        status_label = "PASS" if res["passed"] else "FAIL"
-        print(f"{res['type']:<25} | {res['expected_items']:<8} | {res['matched_items']:<8} | {res['recall']:<9.1f}% | {status_label:<8}")
+        category_groups[res["type"]].append(res)
+
+    for cat, items in category_groups.items():
+        cat_exp = sum(i["expected_items"] for i in items)
+        cat_match = sum(i["matched_items"] for i in items)
+        cat_passed = sum(1 for i in items if i["passed"])
+        cat_recall = (cat_match / cat_exp * 100) if cat_exp else 100.0
+        cat_status = "PASS" if cat_passed == len(items) else "PARTIAL"
+        print(f"\n>>> [{cat}] ({cat_passed}/{len(items)} passed - {cat_recall:.1f}% items recall)")
+        for res in items:
+            status_label = "PASS" if res["passed"] else "FAIL"
+            print(f"  {res['file']:<34} | {res['expected_items']:<8} | {res['matched_items']:<8} | {res['recall']:<9.1f}% | {status_label:<8}")
 
     print("-" * 80)
     total_bill_pass_rate = (passed_bills / total_bills * 100) if total_bills else 0.0

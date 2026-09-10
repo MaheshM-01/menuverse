@@ -593,10 +593,13 @@ class IndianMandiInvoiceParser:
                         pass
                 continue
 
-            if any(k in lower for k in [
-                "item", "qty", "rate", "amount", "unit", "description", "price",
-                "table:", "time:", "bill no:", "invoice:", "thank you", "visit again"
-            ]):
+            # Only skip lines that are actual multi-column headers or metadata
+            is_header = (
+                ("item" in lower and any(h in lower for h in ["qty", "rate", "amount", "unit", "total", "description"])) or
+                ("description" in lower and any(h in lower for h in ["qty", "rate", "amount", "price"])) or
+                any(meta in lower for meta in ["table:", "time:", "bill no:", "invoice:", "thank you", "visit again", "continuation sheet"])
+            )
+            if is_header:
                 continue
 
             # Parse Line Items via Pattern A
@@ -848,13 +851,17 @@ class InvoiceIntelligencePipeline:
 
         if is_pdf:
             raw_text = self.extract_text_from_pdf(file_bytes)
-            # If PDF text layer is empty (scanned PDF), render first page to image & OCR
+            # If PDF text layer is empty (scanned PDF), render each page to image & OCR
             if len(raw_text.strip()) < 40 and HAS_FITZ:
                 try:
                     doc = fitz.open(stream=file_bytes, filetype="pdf")
-                    page = doc.load_page(0)
-                    pix = page.get_pixmap(matrix=fitz.Matrix(2.0, 2.0))
-                    raw_text = self.extract_text_from_image(pix.tobytes("png"))
+                    page_texts = []
+                    for page in doc:
+                        pix = page.get_pixmap(matrix=fitz.Matrix(2.0, 2.0))
+                        p_txt = self.extract_text_from_image(pix.tobytes("png"))
+                        if p_txt.strip():
+                            page_texts.append(p_txt)
+                    raw_text = "\n".join(page_texts)
                     doc.close()
                 except Exception as e:
                     logger.warning(f"Scanned PDF render failed: {e}")
