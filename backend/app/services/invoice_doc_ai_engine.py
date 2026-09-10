@@ -404,19 +404,103 @@ REGIONAL_INGREDIENT_ALIASES: Dict[str, List[str]] = {
         "vennai", "butter", "cooking butter", "amul butter", "வெண்ணெய்"
     ],
     "Tea": [
-        "tea", "chai", "hot tea", "special tea", "டீ"
+        "tea", "chai", "hot tea", "special tea", "tea powder", "டீ"
+    ],
+    "Coffee": [
+        "coffee", "filter coffee", "kaapi", "cold coffee", "காபி"
     ],
     "Vada": [
-        "vada", "medu vada", "vadai", "வடை"
+        "vada", "medu vada", "vadai", "sambar vada", "வடை"
     ],
     "Bonda": [
-        "bonda", "mysore bonda", "போண்டா"
+        "bonda", "mysore bonda", "aloo bonda", "போண்டா"
     ],
     "Chappathi": [
-        "chappathi", "chapati", "roti", "சப்பாத்தி"
+        "chappathi", "chapati", "roti", "phulka", "சப்பாத்தி"
+    ],
+    "Parotta": [
+        "parotta", "malabar parotta", "kothu parotta", "பரோட்டா"
+    ],
+    "Dosa": [
+        "dosa", "masala dosa", "ghee roast", "தோசை"
+    ],
+    "Idli": [
+        "idli", "sambar idli", "mini idli", "இட்லி"
     ],
     "Mineral Water": [
-        "mineral water", "water bottle", "water"
+        "mineral water", "water bottle", "water", "water crate"
+    ],
+    "Atta": [
+        "atta", "wheat flour", "chakki atta", "ashirvaad atta", "கோதுமை மாவு"
+    ],
+    "Maida": [
+        "maida", "all purpose flour", "refined wheat flour", "மைதா"
+    ],
+    "Rava": [
+        "rava", "sooji", "semolina", "ரவை"
+    ],
+    "Toor Dal": [
+        "toor dal", "tuvar dal", "arhar dal", "sambar paruppu", "துவரம் பருப்பு"
+    ],
+    "Urad Dal": [
+        "urad dal", "ulundhu", "black gram", "உளுத்தம் பருப்பு"
+    ],
+    "Moong Dal": [
+        "moong dal", "paasi paruppu", "yellow lentil", "பாசிப்பருப்பு"
+    ],
+    "Turmeric": [
+        "turmeric", "haldi", "manjal", "turmeric powder", "மஞ்சள்"
+    ],
+    "Black Pepper": [
+        "black pepper", "pepper", "milagu", "kali mirch", "மிளகு"
+    ],
+    "Cumin": [
+        "cumin", "cumin seeds", "jeera", "seeragam", "சீரகம்"
+    ],
+    "Mustard": [
+        "mustard", "mustard seeds", "sarson", "kadugu", "கடுகு"
+    ],
+    "Cardamom": [
+        "cardamom", "elaichi", "yelakkai", "ஏலக்காய்"
+    ],
+    "Chilli Powder": [
+        "chilli powder", "milagai thool", "red chilli powder", "மிளகாய் தூள்"
+    ],
+    "Garam Masala": [
+        "garam masala", "curry powder", "masala powder", "மசாலா தூள்"
+    ],
+    "Curd": [
+        "curd", "dahi", "yogurt", "tayir", "தயிர்"
+    ],
+    "Cheese": [
+        "cheese", "mozzarella cheese", "processed cheese", "cheddar"
+    ],
+    "Carrot": [
+        "carrot", "gajar", "fresh carrot", "கேரட்"
+    ],
+    "Beans": [
+        "beans", "french beans", "green beans", "பீன்ஸ்"
+    ],
+    "Cabbage": [
+        "cabbage", "patta gobhi", "muttaikose", "முட்டைக்கோஸ்"
+    ],
+    "Cauliflower": [
+        "cauliflower", "gobi", "fresh cauliflower", "காலிஃபிளவர்"
+    ],
+    "Coconut": [
+        "coconut", "thengai", "nariyal", "தேங்காய்"
+    ],
+    "Lemon": [
+        "lemon", "elumichai", "nimbu", "எலுமிச்சை"
+    ],
+    "Mint Leaves": [
+        "mint", "mint leaves", "pudhina", "pudina", "புதினா"
+    ],
+    "Egg": [
+        "egg", "muttai", "anda", "eggs crate", "white eggs", "முட்டை"
+    ],
+    "Prawns": [
+        "prawn", "prawns", "iraal", "lraal", "eraal", "eraal meen", "shrimp", "shrimps", "jheenga", "இறால்"
     ],
 }
 
@@ -441,6 +525,7 @@ class IndianMandiInvoiceParser:
     def match_ingredient_alias(cls, raw_item_name: str) -> Tuple[str, float]:
         clean_name = raw_item_name.strip().lower()
         clean_name = re.sub(r'^[0-9\.\-\)\(\s]+', '', clean_name).strip()
+        clean_name = re.sub(r'\s+\d{4,8}\s*$', '', clean_name).strip()
 
         best_match = raw_item_name.strip().title()
         best_conf = 0.50
@@ -557,7 +642,7 @@ class IndianMandiInvoiceParser:
                         pass
                 continue
 
-            if any(k in lower for k in ["hamali", "coolie", "cess", "mandi cess", "loading"]):
+            if any(k in lower for k in ["hamali", "coolie", "mandi cess", "loading"]) or re.search(r'\bcess\b', lower):
                 cess_match = re.search(r'[:\sRs\.INR]*(\d+(?:\.\d+)?)', line_clean.split(":")[-1] if ":" in line_clean else line_clean)
                 if cess_match:
                     try:

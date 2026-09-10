@@ -1,9 +1,9 @@
 {
-  "total_bills": 25,
-  "passed_bills": 25,
+  "total_bills": 80,
+  "passed_bills": 80,
   "bill_pass_rate_pct": 100.0,
-  "total_expected_items": 73,
-  "matched_items_count": 73,
+  "total_expected_items": 192,
+  "matched_items_count": 192,
   "item_recall_pct": 100.0,
   "results": [
     {
@@ -16,7 +16,7 @@
       "parsed_total": 20265.0,
       "expected_total": 20265.0,
       "passed": true,
-      "elapsed_sec": 0.0
+      "elapsed_sec": 0.02
     },
     {
       "file": "pdf_02_aavin_dairy.pdf",
@@ -28,7 +28,7 @@
       "parsed_total": 17472.0,
       "expected_total": 17472.0,
       "passed": true,
-      "elapsed_sec": 0.02
+      "elapsed_sec": 0.0
     },
     {
       "file": "pdf_03_suguna_poultry.pdf",
@@ -40,7 +40,7 @@
       "parsed_total": 19372.5,
       "expected_total": 19372.5,
       "passed": true,
-      "elapsed_sec": 0.02
+      "elapsed_sec": 0.01
     },
     {
       "file": "pdf_04_annapoorna_spices.pdf",
@@ -52,7 +52,7 @@
       "parsed_total": 4284.0,
       "expected_total": 4284.0,
       "passed": true,
-      "elapsed_sec": 0.02
+      "elapsed_sec": 0.01
     },
     {
       "file": "pdf_05_royal_marine_seafood.pdf",
@@ -64,10 +64,190 @@
       "parsed_total": 15277.5,
       "expected_total": 15277.5,
       "passed": true,
+      "elapsed_sec": 0.0
+    },
+    {
+      "file": "pdf_06_amul_dairy_union.pdf",
+      "type": "B2B_VECTOR_PDF",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 15067.5,
+      "expected_total": 15067.5,
+      "passed": true,
+      "elapsed_sec": 0.0
+    },
+    {
+      "file": "pdf_07_hatsun_agro.pdf",
+      "type": "B2B_VECTOR_PDF",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 5355.0,
+      "expected_total": 5355.0,
+      "passed": true,
+      "elapsed_sec": 0.0
+    },
+    {
+      "file": "pdf_08_heritage_foods.pdf",
+      "type": "B2B_VECTOR_PDF",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 11245.5,
+      "expected_total": 11245.5,
+      "passed": true,
       "elapsed_sec": 0.02
     },
     {
-      "file": "scanned_pdf_06_grain_mills.pdf",
+      "file": "pdf_09_godrej_agrovet.pdf",
+      "type": "B2B_VECTOR_PDF",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 12285.0,
+      "expected_total": 12285.0,
+      "passed": true,
+      "elapsed_sec": 0.0
+    },
+    {
+      "file": "pdf_10_venkateshwara_hatcheries.pdf",
+      "type": "B2B_VECTOR_PDF",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 7245.0,
+      "expected_total": 7245.0,
+      "passed": true,
+      "elapsed_sec": 0.0
+    },
+    {
+      "file": "pdf_11_itc_foods.pdf",
+      "type": "B2B_VECTOR_PDF",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 5985.0,
+      "expected_total": 5985.0,
+      "passed": true,
+      "elapsed_sec": 0.0
+    },
+    {
+      "file": "pdf_12_tata_consumer.pdf",
+      "type": "B2B_VECTOR_PDF",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 11445.0,
+      "expected_total": 11445.0,
+      "passed": true,
+      "elapsed_sec": 0.0
+    },
+    {
+      "file": "pdf_13_everest_spices.pdf",
+      "type": "B2B_VECTOR_PDF",
+      "expected_items": 3,
+      "found_items": 3,
+      "matched_items": 3,
+      "recall": 100.0,
+      "parsed_total": 8505.0,
+      "expected_total": 8505.0,
+      "passed": true,
+      "elapsed_sec": 0.02
+    },
+    {
+      "file": "pdf_14_mdh_spices.pdf",
+      "type": "B2B_VECTOR_PDF",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 6111.0,
+      "expected_total": 6111.0,
+      "passed": true,
+      "elapsed_sec": 0.0
+    },
+    {
+      "file": "pdf_15_catch_spices.pdf",
+      "type": "B2B_VECTOR_PDF",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 4935.0,
+      "expected_total": 4935.0,
+      "passed": true,
+      "elapsed_sec": 0.0
+    },
+    {
+      "file": "pdf_16_cargill_india.pdf",
+      "type": "B2B_VECTOR_PDF",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 8568.0,
+      "expected_total": 8568.0,
+      "passed": true,
+      "elapsed_sec": 0.02
+    },
+    {
+      "file": "pdf_17_mother_dairy.pdf",
+      "type": "B2B_VECTOR_PDF",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 3990.0,
+      "expected_total": 3990.0,
+      "passed": true,
+      "elapsed_sec": 0.0
+    },
+    {
+      "file": "pdf_18_nandini_dairy.pdf",
+      "type": "B2B_VECTOR_PDF",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 11660.24,
+      "expected_total": 11660.24,
+      "passed": true,
+      "elapsed_sec": 0.0
+    },
+    {
+      "file": "pdf_19_britannia_dairy.pdf",
+      "type": "B2B_VECTOR_PDF",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 9124.5,
+      "expected_total": 9124.5,
+      "passed": true,
+      "elapsed_sec": 0.0
+    },
+    {
+      "file": "pdf_20_oceanic_prawns.pdf",
+      "type": "B2B_VECTOR_PDF",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 15540.0,
+      "expected_total": 15540.0,
+      "passed": true,
+      "elapsed_sec": 0.01
+    },
+    {
+      "file": "scanned_pdf_21_grain_mills.pdf",
       "type": "SCANNED_PDF",
       "expected_items": 2,
       "found_items": 2,
@@ -76,10 +256,10 @@
       "parsed_total": 3465.0,
       "expected_total": 3465.0,
       "passed": true,
-      "elapsed_sec": 1.07
+      "elapsed_sec": 1.15
     },
     {
-      "file": "scanned_pdf_07_oil_traders.pdf",
+      "file": "scanned_pdf_22_oil_traders.pdf",
       "type": "SCANNED_PDF",
       "expected_items": 2,
       "found_items": 2,
@@ -88,10 +268,10 @@
       "parsed_total": 10962.0,
       "expected_total": 10962.0,
       "passed": true,
-      "elapsed_sec": 1.0
+      "elapsed_sec": 1.13
     },
     {
-      "file": "scanned_pdf_08_bakery_supplies.pdf",
+      "file": "scanned_pdf_23_bakery_supplies.pdf",
       "type": "SCANNED_PDF",
       "expected_items": 2,
       "found_items": 2,
@@ -100,10 +280,10 @@
       "parsed_total": 13125.0,
       "expected_total": 13125.0,
       "passed": true,
-      "elapsed_sec": 1.02
+      "elapsed_sec": 1.1
     },
     {
-      "file": "scanned_pdf_09_packaging_depot.pdf",
+      "file": "scanned_pdf_24_packaging_depot.pdf",
       "type": "SCANNED_PDF",
       "expected_items": 2,
       "found_items": 2,
@@ -112,10 +292,10 @@
       "parsed_total": 5386.5,
       "expected_total": 5386.5,
       "passed": true,
-      "elapsed_sec": 1.01
+      "elapsed_sec": 0.95
     },
     {
-      "file": "scanned_pdf_10_fresh_beverages.pdf",
+      "file": "scanned_pdf_25_fresh_beverages.pdf",
       "type": "SCANNED_PDF",
       "expected_items": 2,
       "found_items": 2,
@@ -124,10 +304,130 @@
       "parsed_total": 6720.0,
       "expected_total": 6720.0,
       "passed": true,
-      "elapsed_sec": 1.02
+      "elapsed_sec": 0.94
     },
     {
-      "file": "thermal_11_hot_chill.png",
+      "file": "scanned_pdf_26_pulses_merchant.pdf",
+      "type": "SCANNED_PDF",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 6536.24,
+      "expected_total": 6536.24,
+      "passed": true,
+      "elapsed_sec": 0.95
+    },
+    {
+      "file": "scanned_pdf_27_flour_corporation.pdf",
+      "type": "SCANNED_PDF",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 2299.5,
+      "expected_total": 2299.5,
+      "passed": true,
+      "elapsed_sec": 0.91
+    },
+    {
+      "file": "scanned_pdf_28_spice_grinders.pdf",
+      "type": "SCANNED_PDF",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 5869.5,
+      "expected_total": 5869.5,
+      "passed": true,
+      "elapsed_sec": 0.92
+    },
+    {
+      "file": "scanned_pdf_29_egg_wholesale.pdf",
+      "type": "SCANNED_PDF",
+      "expected_items": 1,
+      "found_items": 1,
+      "matched_items": 1,
+      "recall": 100.0,
+      "parsed_total": 1827.0,
+      "expected_total": 1827.0,
+      "passed": true,
+      "elapsed_sec": 0.91
+    },
+    {
+      "file": "scanned_pdf_30_ghee_refinery.pdf",
+      "type": "SCANNED_PDF",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 10216.5,
+      "expected_total": 10216.5,
+      "passed": true,
+      "elapsed_sec": 0.94
+    },
+    {
+      "file": "scanned_pdf_31_cold_storage.pdf",
+      "type": "SCANNED_PDF",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 18317.24,
+      "expected_total": 18317.24,
+      "passed": true,
+      "elapsed_sec": 0.94
+    },
+    {
+      "file": "scanned_pdf_32_seafood_dock.pdf",
+      "type": "SCANNED_PDF",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 12432.0,
+      "expected_total": 12432.0,
+      "passed": true,
+      "elapsed_sec": 0.93
+    },
+    {
+      "file": "scanned_pdf_33_dal_depot.pdf",
+      "type": "SCANNED_PDF",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 4830.0,
+      "expected_total": 4830.0,
+      "passed": true,
+      "elapsed_sec": 0.88
+    },
+    {
+      "file": "scanned_pdf_34_dairy_express.pdf",
+      "type": "SCANNED_PDF",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 3916.5,
+      "expected_total": 3916.5,
+      "passed": true,
+      "elapsed_sec": 0.92
+    },
+    {
+      "file": "scanned_pdf_35_coffee_roasters.pdf",
+      "type": "SCANNED_PDF",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 8379.0,
+      "expected_total": 8379.0,
+      "passed": true,
+      "elapsed_sec": 0.92
+    },
+    {
+      "file": "thermal_36_hot_chill.png",
       "type": "THERMAL_RECEIPT",
       "expected_items": 4,
       "found_items": 4,
@@ -136,10 +436,10 @@
       "parsed_total": 1176.0,
       "expected_total": 1176.0,
       "passed": true,
-      "elapsed_sec": 0.32
+      "elapsed_sec": 0.31
     },
     {
-      "file": "thermal_12_saravana_bhavan.png",
+      "file": "thermal_37_saravana_bhavan.png",
       "type": "THERMAL_RECEIPT",
       "expected_items": 3,
       "found_items": 3,
@@ -151,7 +451,7 @@
       "elapsed_sec": 0.29
     },
     {
-      "file": "thermal_13_chai_point.png",
+      "file": "thermal_38_chai_point.png",
       "type": "THERMAL_RECEIPT",
       "expected_items": 3,
       "found_items": 3,
@@ -160,10 +460,10 @@
       "parsed_total": 189.0,
       "expected_total": 189.0,
       "passed": true,
-      "elapsed_sec": 0.3
+      "elapsed_sec": 0.34
     },
     {
-      "file": "thermal_14_pizza_corner.png",
+      "file": "thermal_39_pizza_corner.png",
       "type": "THERMAL_RECEIPT",
       "expected_items": 2,
       "found_items": 2,
@@ -172,10 +472,10 @@
       "parsed_total": 514.0,
       "expected_total": 514.0,
       "passed": true,
-      "elapsed_sec": 0.33
+      "elapsed_sec": 0.28
     },
     {
-      "file": "thermal_15_burger_hub.png",
+      "file": "thermal_40_burger_hub.png",
       "type": "THERMAL_RECEIPT",
       "expected_items": 2,
       "found_items": 2,
@@ -184,10 +484,130 @@
       "parsed_total": 462.0,
       "expected_total": 462.0,
       "passed": true,
+      "elapsed_sec": 0.29
+    },
+    {
+      "file": "thermal_41_annalakshmi_veg.png",
+      "type": "THERMAL_RECEIPT",
+      "expected_items": 3,
+      "found_items": 3,
+      "matched_items": 3,
+      "recall": 100.0,
+      "parsed_total": 262.0,
+      "expected_total": 262.0,
+      "passed": true,
+      "elapsed_sec": 0.3
+    },
+    {
+      "file": "thermal_42_thalappakatti_biryani.png",
+      "type": "THERMAL_RECEIPT",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 1134.0,
+      "expected_total": 1134.0,
+      "passed": true,
+      "elapsed_sec": 0.29
+    },
+    {
+      "file": "thermal_43_junior_kuppanna.png",
+      "type": "THERMAL_RECEIPT",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 494.0,
+      "expected_total": 494.0,
+      "passed": true,
+      "elapsed_sec": 0.3
+    },
+    {
+      "file": "thermal_44_madras_coffee_house.png",
+      "type": "THERMAL_RECEIPT",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 136.0,
+      "expected_total": 136.0,
+      "passed": true,
+      "elapsed_sec": 0.29
+    },
+    {
+      "file": "thermal_45_sangeetha_veg.png",
+      "type": "THERMAL_RECEIPT",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 294.0,
+      "expected_total": 294.0,
+      "passed": true,
+      "elapsed_sec": 0.3
+    },
+    {
+      "file": "thermal_46_cascade_chinese.png",
+      "type": "THERMAL_RECEIPT",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 315.0,
+      "expected_total": 315.0,
+      "passed": true,
+      "elapsed_sec": 0.3
+    },
+    {
+      "file": "thermal_47_copper_chimney.png",
+      "type": "THERMAL_RECEIPT",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 704.0,
+      "expected_total": 704.0,
+      "passed": true,
+      "elapsed_sec": 0.3
+    },
+    {
+      "file": "thermal_48_creambell_parlor.png",
+      "type": "THERMAL_RECEIPT",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 168.0,
+      "expected_total": 168.0,
+      "passed": true,
+      "elapsed_sec": 0.29
+    },
+    {
+      "file": "thermal_49_buhari_hotel.png",
+      "type": "THERMAL_RECEIPT",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 1008.0,
+      "expected_total": 1008.0,
+      "passed": true,
       "elapsed_sec": 0.31
     },
     {
-      "file": "rough_16_saravana_tea.png",
+      "file": "thermal_50_barbeque_nation.png",
+      "type": "THERMAL_RECEIPT",
+      "expected_items": 3,
+      "found_items": 3,
+      "matched_items": 3,
+      "recall": 100.0,
+      "parsed_total": 976.0,
+      "expected_total": 976.0,
+      "passed": true,
+      "elapsed_sec": 0.29
+    },
+    {
+      "file": "rough_51_saravana_tea.png",
       "type": "ROADSIDE_ROUGH_PAPER",
       "expected_items": 5,
       "found_items": 5,
@@ -196,10 +616,10 @@
       "parsed_total": 213.0,
       "expected_total": 213.0,
       "passed": true,
-      "elapsed_sec": 0.23
+      "elapsed_sec": 0.22
     },
     {
-      "file": "rough_17_bhai_biryani.png",
+      "file": "rough_52_bhai_biryani.png",
       "type": "ROADSIDE_ROUGH_PAPER",
       "expected_items": 2,
       "found_items": 2,
@@ -211,7 +631,7 @@
       "elapsed_sec": 0.23
     },
     {
-      "file": "rough_18_punjab_dhaba.png",
+      "file": "rough_53_punjab_dhaba.png",
       "type": "ROADSIDE_ROUGH_PAPER",
       "expected_items": 3,
       "found_items": 3,
@@ -223,7 +643,7 @@
       "elapsed_sec": 0.23
     },
     {
-      "file": "rough_19_murugan_tiffin.png",
+      "file": "rough_54_murugan_tiffin.png",
       "type": "ROADSIDE_ROUGH_PAPER",
       "expected_items": 3,
       "found_items": 3,
@@ -232,10 +652,10 @@
       "parsed_total": 142.0,
       "expected_total": 142.0,
       "passed": true,
-      "elapsed_sec": 0.22
+      "elapsed_sec": 0.21
     },
     {
-      "file": "rough_20_madurai_kari_stall.png",
+      "file": "rough_55_madurai_kari_stall.png",
       "type": "ROADSIDE_ROUGH_PAPER",
       "expected_items": 2,
       "found_items": 2,
@@ -244,10 +664,130 @@
       "parsed_total": 620.0,
       "expected_total": 620.0,
       "passed": true,
+      "elapsed_sec": 0.2
+    },
+    {
+      "file": "rough_56_annachi_tea_stall.png",
+      "type": "ROADSIDE_ROUGH_PAPER",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 108.0,
+      "expected_total": 108.0,
+      "passed": true,
       "elapsed_sec": 0.21
     },
     {
-      "file": "mandi_21_sri_murugan.png",
+      "file": "rough_57_highway_dost_dhaba.png",
+      "type": "ROADSIDE_ROUGH_PAPER",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 170.0,
+      "expected_total": 170.0,
+      "passed": true,
+      "elapsed_sec": 0.21
+    },
+    {
+      "file": "rough_58_salem_parotta_center.png",
+      "type": "ROADSIDE_ROUGH_PAPER",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 240.0,
+      "expected_total": 240.0,
+      "passed": true,
+      "elapsed_sec": 0.2
+    },
+    {
+      "file": "rough_59_nellai_tiffin_home.png",
+      "type": "ROADSIDE_ROUGH_PAPER",
+      "expected_items": 3,
+      "found_items": 3,
+      "matched_items": 3,
+      "recall": 100.0,
+      "parsed_total": 120.0,
+      "expected_total": 120.0,
+      "passed": true,
+      "elapsed_sec": 0.2
+    },
+    {
+      "file": "rough_60_kerala_fast_food.png",
+      "type": "ROADSIDE_ROUGH_PAPER",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 145.0,
+      "expected_total": 145.0,
+      "passed": true,
+      "elapsed_sec": 0.21
+    },
+    {
+      "file": "rough_61_ayyappa_juice_stall.png",
+      "type": "ROADSIDE_ROUGH_PAPER",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 110.0,
+      "expected_total": 110.0,
+      "passed": true,
+      "elapsed_sec": 0.2
+    },
+    {
+      "file": "rough_62_tirunelveli_halwa_tea.png",
+      "type": "ROADSIDE_ROUGH_PAPER",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 78.0,
+      "expected_total": 78.0,
+      "passed": true,
+      "elapsed_sec": 0.21
+    },
+    {
+      "file": "rough_63_velan_coffee_bar.png",
+      "type": "ROADSIDE_ROUGH_PAPER",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 110.0,
+      "expected_total": 110.0,
+      "passed": true,
+      "elapsed_sec": 0.19
+    },
+    {
+      "file": "rough_64_sri_ram_dhaba.png",
+      "type": "ROADSIDE_ROUGH_PAPER",
+      "expected_items": 3,
+      "found_items": 3,
+      "matched_items": 3,
+      "recall": 100.0,
+      "parsed_total": 290.0,
+      "expected_total": 290.0,
+      "passed": true,
+      "elapsed_sec": 0.25
+    },
+    {
+      "file": "rough_65_chennai_night_stall.png",
+      "type": "ROADSIDE_ROUGH_PAPER",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 190.0,
+      "expected_total": 190.0,
+      "passed": true,
+      "elapsed_sec": 0.23
+    },
+    {
+      "file": "mandi_66_sri_murugan.png",
       "type": "MANDI_CARBON_SLIP",
       "expected_items": 6,
       "found_items": 6,
@@ -256,10 +796,10 @@
       "parsed_total": 5410.0,
       "expected_total": 5410.0,
       "passed": true,
-      "elapsed_sec": 0.33
+      "elapsed_sec": 0.3
     },
     {
-      "file": "mandi_22_kmb_vegetables.png",
+      "file": "mandi_67_kmb_vegetables.png",
       "type": "MANDI_CARBON_SLIP",
       "expected_items": 4,
       "found_items": 4,
@@ -271,7 +811,7 @@
       "elapsed_sec": 0.3
     },
     {
-      "file": "mandi_23_royal_fruit_agency.png",
+      "file": "mandi_68_royal_fruit_agency.png",
       "type": "MANDI_CARBON_SLIP",
       "expected_items": 3,
       "found_items": 3,
@@ -283,7 +823,7 @@
       "elapsed_sec": 0.3
     },
     {
-      "file": "mandi_24_chettinad_mandi.png",
+      "file": "mandi_69_chettinad_mandi.png",
       "type": "MANDI_CARBON_SLIP",
       "expected_items": 3,
       "found_items": 3,
@@ -295,7 +835,7 @@
       "elapsed_sec": 0.29
     },
     {
-      "file": "mandi_25_uzhavar_sandhai.png",
+      "file": "mandi_70_uzhavar_sandhai.png",
       "type": "MANDI_CARBON_SLIP",
       "expected_items": 4,
       "found_items": 4,
@@ -304,7 +844,127 @@
       "parsed_total": 2815.0,
       "expected_total": 2815.0,
       "passed": true,
-      "elapsed_sec": 0.3
+      "elapsed_sec": 0.31
+    },
+    {
+      "file": "mandi_71_madurai_mattuthavani.png",
+      "type": "MANDI_CARBON_SLIP",
+      "expected_items": 3,
+      "found_items": 3,
+      "matched_items": 3,
+      "recall": 100.0,
+      "parsed_total": 2205.0,
+      "expected_total": 2205.0,
+      "passed": true,
+      "elapsed_sec": 0.29
+    },
+    {
+      "file": "mandi_72_trichy_gandhi_market.png",
+      "type": "MANDI_CARBON_SLIP",
+      "expected_items": 3,
+      "found_items": 3,
+      "matched_items": 3,
+      "recall": 100.0,
+      "parsed_total": 1765.0,
+      "expected_total": 1765.0,
+      "passed": true,
+      "elapsed_sec": 0.28
+    },
+    {
+      "file": "mandi_73_coimbatore_thyagi_market.png",
+      "type": "MANDI_CARBON_SLIP",
+      "expected_items": 3,
+      "found_items": 3,
+      "matched_items": 3,
+      "recall": 100.0,
+      "parsed_total": 2440.0,
+      "expected_total": 2440.0,
+      "passed": true,
+      "elapsed_sec": 0.29
+    },
+    {
+      "file": "mandi_74_salem_shevapet_mandi.png",
+      "type": "MANDI_CARBON_SLIP",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 2430.0,
+      "expected_total": 2430.0,
+      "passed": true,
+      "elapsed_sec": 0.25
+    },
+    {
+      "file": "mandi_75_ottanchathiram_market.png",
+      "type": "MANDI_CARBON_SLIP",
+      "expected_items": 3,
+      "found_items": 3,
+      "matched_items": 3,
+      "recall": 100.0,
+      "parsed_total": 3115.0,
+      "expected_total": 3115.0,
+      "passed": true,
+      "elapsed_sec": 0.29
+    },
+    {
+      "file": "mandi_76_vellore_makkan_mandi.png",
+      "type": "MANDI_CARBON_SLIP",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 855.0,
+      "expected_total": 855.0,
+      "passed": true,
+      "elapsed_sec": 0.29
+    },
+    {
+      "file": "mandi_77_tirunelveli_nainar_mandi.png",
+      "type": "MANDI_CARBON_SLIP",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 1225.0,
+      "expected_total": 1225.0,
+      "passed": true,
+      "elapsed_sec": 0.27
+    },
+    {
+      "file": "mandi_78_thanjavur_kamraj_mandi.png",
+      "type": "MANDI_CARBON_SLIP",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 1390.0,
+      "expected_total": 1390.0,
+      "passed": true,
+      "elapsed_sec": 0.28
+    },
+    {
+      "file": "mandi_79_dindigul_onion_market.png",
+      "type": "MANDI_CARBON_SLIP",
+      "expected_items": 2,
+      "found_items": 2,
+      "matched_items": 2,
+      "recall": 100.0,
+      "parsed_total": 3545.0,
+      "expected_total": 3545.0,
+      "passed": true,
+      "elapsed_sec": 0.28
+    },
+    {
+      "file": "mandi_80_koyambedu_flower_veg.png",
+      "type": "MANDI_CARBON_SLIP",
+      "expected_items": 3,
+      "found_items": 3,
+      "matched_items": 3,
+      "recall": 100.0,
+      "parsed_total": 1025.0,
+      "expected_total": 1025.0,
+      "passed": true,
+      "elapsed_sec": 0.31
     }
   ]
 }

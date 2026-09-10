@@ -127,7 +127,7 @@ def run_benchmark():
 
     # Summary Scorecard by Category
     print("\n" + "=" * 80)
-    print(" [SCORECARD] BENCHMARK EVALUATION RESULTS BY CATEGORY (25 DOCUMENTS)")
+    print(f" [SCORECARD] BENCHMARK EVALUATION RESULTS BY CATEGORY ({total_bills} DOCUMENTS)")
     print("=" * 80)
     print(f"{'Category / Document':<36} | {'Expected':<8} | {'Matched':<8} | {'Recall %':<10} | {'Status':<8}")
     print("-" * 80)

@@ -85,8 +85,10 @@ async def lifespan(app: FastAPI):
     # 0. Auto-create missing PostgreSQL tables
     from app.db import models
     from app.db.session import engine, Base
+    from sqlalchemy import text
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await conn.execute(text("ALTER TABLE tables ADD COLUMN IF NOT EXISTS table_name VARCHAR(100);"))
     logger.info("[OK] Database tables verified & initialized")
 
     # 1. Load Wait-Time ML Model into RAM
@@ -300,6 +302,26 @@ async def ws_tenant_table(websocket: WebSocket, tenant_slug: str, table_id: int)
             await websocket.receive_text()
     except WebSocketDisconnect:
         ws_manager.disconnect(websocket, channel)
+
+
+@app.websocket("/ws/v1/{tenant_slug}/table/{table_id}/games")
+@app.websocket("/ws/{tenant_slug}/table/{table_id}/games")
+async def ws_tenant_table_games(
+    websocket: WebSocket,
+    tenant_slug: str,
+    table_id: int,
+    sub_tab: str = "A",
+    name: str = "Guest",
+):
+    """Real-Time Table Games WebSocket Hub (Tic-Tac-Toe, Bill Roulette) for table companions."""
+    from app.api.v1.ws_games import game_manager
+    await game_manager.connect(websocket, tenant_slug, table_id, sub_tab, name)
+    try:
+        while True:
+            text = await websocket.receive_text()
+            await game_manager.handle_message(tenant_slug, table_id, sub_tab, text)
+    except WebSocketDisconnect:
+        game_manager.disconnect(tenant_slug, table_id, sub_tab)
 
 
 @app.websocket("/ws/{tenant_slug}/kds/{station}")

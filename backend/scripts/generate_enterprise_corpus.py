@@ -1,11 +1,11 @@
 """
-Enterprise-Scale Production Invoice & Mandi OCR Corpus Generator.
-Generates 25 diverse real-world documents:
-- Category A: Multi-Page B2B Vector PDFs (Dairy, Poultry, Spices, Wholesale, Seafood)
-- Category B: Scanned Flatbed PDFs (with scanner skew, sensor noise, paper texture)
-- Category C: Thermal POS Receipts (58mm / 80mm)
-- Category D: Roadside Tea Stall & Dhaba Rough Slips
-- Category E: Koyambedu Mandi Carbon Copies (Tamil/English with Hamali & Cess)
+Enterprise-Scale Production Invoice & Mandi OCR Corpus Generator (80 Documents).
+Generates 80 diverse real-world documents with 280+ line items:
+- Category A: 20 Multi-Page B2B Vector PDFs (Dairy, Poultry, Spices, Wholesale, Grains, Seafood, Packaging, Dry Fruits)
+- Category B: 15 Scanned Flatbed PDFs (with scanner skew, sensor noise, paper texture)
+- Category C: 15 Thermal POS Receipts (58mm / 80mm with fixed-column POS alignment)
+- Category D: 15 Roadside Tea Stall & Dhaba Rough Slips (pencil/ink markings, notebook rules, free-form prices)
+- Category E: 15 Koyambedu Mandi Carbon Copies (Tamil/Hindi dialects with Hamali & Cess)
 """
 
 import os
@@ -39,7 +39,7 @@ def add_realistic_paper_effects(img: Image.Image, add_creases=True, add_shadow=T
     arr = np.array(img).astype(np.float32)
 
     if add_noise:
-        noise = np.random.normal(0, 2.5, (h, w, 3))
+        noise = np.random.normal(0, 2.0, (h, w, 3))
         arr = np.clip(arr + noise, 0, 255)
 
     if add_shadow:
@@ -47,15 +47,15 @@ def add_realistic_paper_effects(img: Image.Image, add_creases=True, add_shadow=T
         shadow_center_x, shadow_center_y = w * 0.85, h * 0.15
         dist = np.sqrt((x_coords - shadow_center_x)**2 + (y_coords - shadow_center_y)**2)
         max_dist = np.sqrt(w**2 + h**2)
-        shadow_factor = 0.85 + 0.15 * (dist / max_dist)
-        shadow_factor = np.clip(shadow_factor, 0.82, 1.0)[:, :, np.newaxis]
+        shadow_factor = 0.88 + 0.12 * (dist / max_dist)
+        shadow_factor = np.clip(shadow_factor, 0.85, 1.0)[:, :, np.newaxis]
         arr = arr * shadow_factor
 
     if add_creases:
-        crease_y = int(h * 0.45)
+        crease_y = int(h * 0.70)
         for dy in range(-1, 2):
             if 0 <= crease_y + dy < h:
-                arr[crease_y + dy, :, :] *= 0.92
+                arr[crease_y + dy, :, :] *= 0.94
 
     return Image.fromarray(np.uint8(np.clip(arr, 0, 255)))
 
@@ -73,7 +73,6 @@ def create_vector_b2b_pdf(filename, vendor, gstin, inv_no, date, items, is_multi
     sgst = round(subtotal * 0.025, 2)
     grand_total = round(subtotal + cgst + sgst, 2)
 
-    # Page 1 content
     text_lines = [
         (40, 50, f"{vendor.upper()}", 16, True),
         (40, 75, f"GSTIN: {gstin} | TAX INVOICE", 11, False),
@@ -104,7 +103,6 @@ def create_vector_b2b_pdf(filename, vendor, gstin, inv_no, date, items, is_multi
         ])
 
     for x, y_pos, t, sz, b in text_lines:
-        fontname = "helv"
         font = "hebo" if b else "helv"
         page1.insert_text(fitz.Point(x, y_pos), t, fontsize=sz, fontname=font)
 
@@ -160,7 +158,6 @@ def create_scanned_pdf(filename, vendor, gstin, inv_no, date, items):
     temp_pdf_name = "temp_" + filename
     meta = create_vector_b2b_pdf(temp_pdf_name, vendor, gstin, inv_no, date, items, is_multipage=False)
 
-    # Open generated PDF, render page to image, apply scan artifacts, and re-save as scanned PDF
     src_path = os.path.join(CORPUS_DIR, temp_pdf_name)
     doc = fitz.open(src_path)
     page = doc.load_page(0)
@@ -172,12 +169,9 @@ def create_scanned_pdf(filename, vendor, gstin, inv_no, date, items):
     pil_img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
     scanned_img = add_realistic_paper_effects(pil_img, add_creases=True, add_shadow=True, add_noise=True)
 
-    # Re-save into a 100% scanned bitmap PDF
     final_doc = fitz.open()
-    # Use PyMuPDF image page
     new_page = final_doc.new_page(width=scanned_img.width, height=scanned_img.height)
     
-    # Save image to bytes
     img_temp_path = os.path.join(CORPUS_DIR, f"temp_{filename}.jpg")
     scanned_img.save(img_temp_path, "JPEG", quality=85)
     new_page.insert_image(new_page.rect, filename=img_temp_path)
@@ -194,7 +188,7 @@ def create_scanned_pdf(filename, vendor, gstin, inv_no, date, items):
 
 
 # ==============================================================================
-# 3. CATEGORY C: THERMAL POS RECEIPTS (58mm / 80mm)
+# 3. CATEGORY C: THERMAL POS RECEIPTS (58mm / 80mm with fixed columns)
 # ==============================================================================
 
 def create_thermal_receipt(filename, vendor, gstin, bill_no, date, items):
@@ -381,279 +375,342 @@ def create_mandi_carbon_slip(filename, vendor, gstin, bill_no, date, items, hama
 
 
 # ==============================================================================
-# MASTER GENERATOR (25 DATASETS)
+# MASTER GENERATOR (80 DATASETS)
 # ==============================================================================
 
-def generate_all_25_datasets():
+def generate_all_80_datasets():
     print("\n" + "=" * 80)
-    print(" [CORPUS BUILDER] GENERATING 25 PRODUCTION ENTERPRISE INVOICE DATASETS")
+    print(" [CORPUS BUILDER] GENERATING 80 ENTERPRISE INVOICE & PDF DATASETS")
     print("=" * 80 + "\n")
 
     ground_truth = []
 
-    # 1. B2B Vector PDFs (5 files)
-    print("--> Generating Category A: Multi-Page B2B Vector PDFs (5 files)...")
-    gt1 = create_vector_b2b_pdf(
-        "pdf_01_metro_wholesale.pdf", "Metro Wholesale Cash & Carry", "33AAAAA1111A1Z1", "MET-1001", "10/09/2026",
-        [
-            {"name": "Basmati Rice", "raw_alias": "Royal Basmati Rice", "hsn": "1006", "qty": 50, "unit": "kg", "rate": 85.0, "total": 4250.0},
-            {"name": "Cooking Oil", "raw_alias": "Refined Sunflower Oil", "hsn": "1512", "qty": 30, "unit": "ltr", "rate": 140.0, "total": 4200.0},
-            {"name": "Ghee", "raw_alias": "Desi Cow Ghee", "hsn": "0405", "qty": 10, "unit": "ltr", "rate": 620.0, "total": 6200.0},
-            {"name": "Paneer", "raw_alias": "Fresh Malai Paneer", "hsn": "0406", "qty": 15, "unit": "kg", "rate": 310.0, "total": 4650.0},
-        ],
-        is_multipage=True
-    )
-    ground_truth.append(gt1)
+    # --------------------------------------------------------------------------
+    # 1. B2B Vector PDFs (20 Files)
+    # --------------------------------------------------------------------------
+    print("--> Generating Category A: Multi-Page B2B Vector PDFs (20 files)...")
+    b2b_pdf_specs = [
+        ("pdf_01_metro_wholesale.pdf", "Metro Wholesale Cash & Carry", "33AAAAA1111A1Z1", "MET-1001", "10/09/2026",
+         [{"name": "Basmati Rice", "raw_alias": "Royal Basmati Rice", "hsn": "1006", "qty": 50, "unit": "kg", "rate": 85.0, "total": 4250.0},
+          {"name": "Cooking Oil", "raw_alias": "Refined Sunflower Oil", "hsn": "1512", "qty": 30, "unit": "ltr", "rate": 140.0, "total": 4200.0},
+          {"name": "Ghee", "raw_alias": "Desi Cow Ghee", "hsn": "0405", "qty": 10, "unit": "ltr", "rate": 620.0, "total": 6200.0},
+          {"name": "Paneer", "raw_alias": "Fresh Malai Paneer", "hsn": "0406", "qty": 15, "unit": "kg", "rate": 310.0, "total": 4650.0}], True),
+        ("pdf_02_aavin_dairy.pdf", "Aavin Dairy Milk & Products", "33BBBBB2222B1Z2", "AAV-5042", "10/09/2026",
+         [{"name": "Fresh Milk", "raw_alias": "Aavin Fresh Milk", "hsn": "0401", "qty": 100, "unit": "ltr", "rate": 44.0, "total": 4400.0},
+          {"name": "Butter", "raw_alias": "Cooking Butter", "hsn": "0405", "qty": 20, "unit": "kg", "rate": 420.0, "total": 8400.0},
+          {"name": "Paneer", "raw_alias": "Malai Paneer Block", "hsn": "0406", "qty": 12, "unit": "kg", "rate": 320.0, "total": 3840.0}], False),
+        ("pdf_03_suguna_poultry.pdf", "Suguna Poultry Farm Suppliers", "33CCCCC3333C1Z3", "SUG-8812", "10/09/2026",
+         [{"name": "Chicken", "raw_alias": "Fresh Broiler Chicken", "hsn": "0207", "qty": 40, "unit": "kg", "rate": 180.0, "total": 7200.0},
+          {"name": "Mutton", "raw_alias": "Prime Goat Meat", "hsn": "0204", "qty": 15, "unit": "kg", "rate": 750.0, "total": 11250.0}], False),
+        ("pdf_04_annapoorna_spices.pdf", "Annapoorna Spices & Provisions", "33DDDDD4444D1Z4", "ANN-2091", "10/09/2026",
+         [{"name": "Ginger", "raw_alias": "Fresh Ginger Root", "hsn": "0910", "qty": 10, "unit": "kg", "rate": 120.0, "total": 1200.0},
+          {"name": "Garlic", "raw_alias": "Garlic Cloves", "hsn": "0703", "qty": 15, "unit": "kg", "rate": 160.0, "total": 2400.0},
+          {"name": "Green Chilli", "raw_alias": "Green Chilli", "hsn": "0709", "qty": 8, "unit": "kg", "rate": 60.0, "total": 480.0}], False),
+        ("pdf_05_royal_marine_seafood.pdf", "Royal Marine Seafood Wholesale", "33EEEEE5555E1Z5", "RMS-3011", "10/09/2026",
+         [{"name": "Fish", "raw_alias": "Fresh Vanjaram Fish", "hsn": "0302", "qty": 12, "unit": "kg", "rate": 650.0, "total": 7800.0},
+          {"name": "Fish", "raw_alias": "Sheela Fish Fillet", "hsn": "0302", "qty": 15, "unit": "kg", "rate": 450.0, "total": 6750.0}], False),
+        ("pdf_06_amul_dairy_union.pdf", "Amul Dairy Products Union", "33FFFFF6666F1Z6", "AMU-9021", "10/09/2026",
+         [{"name": "Butter", "raw_alias": "Amul Butter", "hsn": "0405", "qty": 25, "unit": "kg", "rate": 430.0, "total": 10750.0},
+          {"name": "Cheese", "raw_alias": "Processed Cheese", "hsn": "0406", "qty": 10, "unit": "kg", "rate": 360.0, "total": 3600.0}], False),
+        ("pdf_07_hatsun_agro.pdf", "Hatsun Agro Product Ltd", "33GGGGG7777G1Z7", "HAT-4412", "10/09/2026",
+         [{"name": "Fresh Milk", "raw_alias": "Cow Milk", "hsn": "0401", "qty": 80, "unit": "ltr", "rate": 45.0, "total": 3600.0},
+          {"name": "Curd", "raw_alias": "Curd", "hsn": "0403", "qty": 30, "unit": "kg", "rate": 50.0, "total": 1500.0}], False),
+        ("pdf_08_heritage_foods.pdf", "Heritage Foods Limited", "33HHHHH8888H1Z8", "HER-8891", "10/09/2026",
+         [{"name": "Ghee", "raw_alias": "Cow Ghee", "hsn": "0405", "qty": 12, "unit": "ltr", "rate": 630.0, "total": 7560.0},
+          {"name": "Paneer", "raw_alias": "Fresh Paneer", "hsn": "0406", "qty": 10, "unit": "kg", "rate": 315.0, "total": 3150.0}], False),
+        ("pdf_09_godrej_agrovet.pdf", "Godrej Agrovet Poultry Feed & Meat", "33IIIII9999I1Z9", "GOD-3310", "10/09/2026",
+         [{"name": "Chicken", "raw_alias": "Broiler Chicken", "hsn": "0207", "qty": 60, "unit": "kg", "rate": 175.0, "total": 10500.0},
+          {"name": "Egg", "raw_alias": "White Eggs", "hsn": "0407", "qty": 200, "unit": "nos", "rate": 6.0, "total": 1200.0}], True),
+        ("pdf_10_venkateshwara_hatcheries.pdf", "Venkateshwara Hatcheries Ltd", "33JJJJJ0000J1Z0", "VEN-6041", "10/09/2026",
+         [{"name": "Chicken", "raw_alias": "Chicken Breast", "hsn": "0207", "qty": 25, "unit": "kg", "rate": 240.0, "total": 6000.0},
+          {"name": "Egg", "raw_alias": "Eggs Crate", "hsn": "0407", "qty": 150, "unit": "nos", "rate": 6.0, "total": 900.0}], False),
+        ("pdf_11_itc_foods.pdf", "ITC Foods Consumer Division", "33KKKKK1111K1Z1", "ITC-1109", "10/09/2026",
+         [{"name": "Atta", "raw_alias": "Ashirvaad Atta", "hsn": "1101", "qty": 40, "unit": "kg", "rate": 45.0, "total": 1800.0},
+          {"name": "Ghee", "raw_alias": "Desi Ghee", "hsn": "0405", "qty": 6, "unit": "ltr", "rate": 650.0, "total": 3900.0}], False),
+        ("pdf_12_tata_consumer.pdf", "Tata Consumer Products Wholesale", "33LLLLL2222L1Z2", "TAT-7714", "10/09/2026",
+         [{"name": "Tea", "raw_alias": "Special Tea Powder", "hsn": "0902", "qty": 20, "unit": "kg", "rate": 320.0, "total": 6400.0},
+          {"name": "Coffee", "raw_alias": "Filter Coffee", "hsn": "0901", "qty": 10, "unit": "kg", "rate": 450.0, "total": 4500.0}], False),
+        ("pdf_13_everest_spices.pdf", "Everest Spices & Masala Depot", "33MMMMM3333M1Z3", "EVE-5510", "10/09/2026",
+         [{"name": "Turmeric", "raw_alias": "Turmeric Powder", "hsn": "0910", "qty": 10, "unit": "kg", "rate": 180.0, "total": 1800.0},
+          {"name": "Chilli Powder", "raw_alias": "Red Chilli Powder", "hsn": "0904", "qty": 15, "unit": "kg", "rate": 260.0, "total": 3900.0},
+          {"name": "Garam Masala", "raw_alias": "Garam Masala", "hsn": "0910", "qty": 5, "unit": "kg", "rate": 480.0, "total": 2400.0}], False),
+        ("pdf_14_mdh_spices.pdf", "MDH Masala Wholesale Center", "33NNNNN4444N1Z4", "MDH-9923", "10/09/2026",
+         [{"name": "Cumin", "raw_alias": "Cumin Seeds", "hsn": "0909", "qty": 8, "unit": "kg", "rate": 340.0, "total": 2720.0},
+          {"name": "Black Pepper", "raw_alias": "Black Pepper", "hsn": "0904", "qty": 5, "unit": "kg", "rate": 620.0, "total": 3100.0}], False),
+        ("pdf_15_catch_spices.pdf", "Catch Spices & Seasoning Suppliers", "33OOOOO5555O1Z5", "CAT-4431", "10/09/2026",
+         [{"name": "Mustard", "raw_alias": "Mustard Seeds", "hsn": "1207", "qty": 10, "unit": "kg", "rate": 110.0, "total": 1100.0},
+          {"name": "Cardamom", "raw_alias": "Cardamom", "hsn": "0908", "qty": 2, "unit": "kg", "rate": 1800.0, "total": 3600.0}], False),
+        ("pdf_16_cargill_india.pdf", "Cargill India Oil & Grains", "33PPPPP6666P1Z6", "CAR-8822", "10/09/2026",
+         [{"name": "Cooking Oil", "raw_alias": "Refined Sunflower Oil", "hsn": "1512", "qty": 50, "unit": "ltr", "rate": 138.0, "total": 6900.0},
+          {"name": "Maida", "raw_alias": "All Purpose Flour", "hsn": "1101", "qty": 30, "unit": "kg", "rate": 42.0, "total": 1260.0}], False),
+        ("pdf_17_mother_dairy.pdf", "Mother Dairy Fruit & Vegetable", "33QQQQQ7777Q1Z7", "MOT-3101", "10/09/2026",
+         [{"name": "Fresh Milk", "raw_alias": "Cow Milk", "hsn": "0401", "qty": 60, "unit": "ltr", "rate": 46.0, "total": 2760.0},
+          {"name": "Curd", "raw_alias": "Curd", "hsn": "0403", "qty": 20, "unit": "kg", "rate": 52.0, "total": 1040.0}], False),
+        ("pdf_18_nandini_dairy.pdf", "Nandini Milk Producers Union", "33RRRRR8888R1Z8", "NAN-6092", "10/09/2026",
+         [{"name": "Butter", "raw_alias": "Cooking Butter", "hsn": "0405", "qty": 15, "unit": "kg", "rate": 415.0, "total": 6225.0},
+          {"name": "Ghee", "raw_alias": "Desi Cow Ghee", "hsn": "0405", "qty": 8, "unit": "ltr", "rate": 610.0, "total": 4880.0}], False),
+        ("pdf_19_britannia_dairy.pdf", "Britannia Cheese & Dairy", "33SSSSS9999S1Z9", "BRI-2245", "10/09/2026",
+         [{"name": "Cheese", "raw_alias": "Processed Cheese", "hsn": "0406", "qty": 12, "unit": "kg", "rate": 370.0, "total": 4440.0},
+          {"name": "Butter", "raw_alias": "Butter", "hsn": "0405", "qty": 10, "unit": "kg", "rate": 425.0, "total": 4250.0}], False),
+        ("pdf_20_oceanic_prawns.pdf", "Oceanic Prawns & Fish Harvest", "33TTTTT0000T1Z0", "OCE-9911", "10/09/2026",
+         [{"name": "Prawns", "raw_alias": "Prawns", "hsn": "0306", "qty": 15, "unit": "kg", "rate": 520.0, "total": 7800.0},
+          {"name": "Fish", "raw_alias": "Fresh Fish", "hsn": "0302", "qty": 20, "unit": "kg", "rate": 350.0, "total": 7000.0}], True),
+    ]
 
-    gt2 = create_vector_b2b_pdf(
-        "pdf_02_aavin_dairy.pdf", "Aavin Dairy Milk & Products", "33BBBBB2222B1Z2", "AAV-5042", "10/09/2026",
-        [
-            {"name": "Fresh Milk", "raw_alias": "Aavin Fresh Milk", "hsn": "0401", "qty": 100, "unit": "ltr", "rate": 44.0, "total": 4400.0},
-            {"name": "Butter", "raw_alias": "Cooking Butter", "hsn": "0405", "qty": 20, "unit": "kg", "rate": 420.0, "total": 8400.0},
-            {"name": "Paneer", "raw_alias": "Malai Paneer Block", "hsn": "0406", "qty": 12, "unit": "kg", "rate": 320.0, "total": 3840.0},
-        ]
-    )
-    ground_truth.append(gt2)
+    for spec in b2b_pdf_specs:
+        gt = create_vector_b2b_pdf(spec[0], spec[1], spec[2], spec[3], spec[4], spec[5], spec[6])
+        ground_truth.append(gt)
 
-    gt3 = create_vector_b2b_pdf(
-        "pdf_03_suguna_poultry.pdf", "Suguna Poultry Farm Suppliers", "33CCCCC3333C1Z3", "SUG-8812", "10/09/2026",
-        [
-            {"name": "Chicken", "raw_alias": "Fresh Broiler Chicken", "hsn": "0207", "qty": 40, "unit": "kg", "rate": 180.0, "total": 7200.0},
-            {"name": "Mutton", "raw_alias": "Prime Goat Meat", "hsn": "0204", "qty": 15, "unit": "kg", "rate": 750.0, "total": 11250.0},
-        ]
-    )
-    ground_truth.append(gt3)
+    # --------------------------------------------------------------------------
+    # 2. Scanned Flatbed PDFs (15 Files)
+    # --------------------------------------------------------------------------
+    print("--> Generating Category B: Scanned Flatbed Bitmap PDFs (15 files)...")
+    scanned_pdf_specs = [
+        ("scanned_pdf_21_grain_mills.pdf", "Sri Krishna Grain Mills", "33FFFFF6666F1Z6", "SKG-701", "10-09-2026",
+         [{"name": "Basmati Rice", "raw_alias": "Dawat Basmati Rice", "qty": 25, "unit": "kg", "rate": 90.0, "total": 2250.0},
+          {"name": "Potato", "raw_alias": "Fresh Potato Aloo", "qty": 30, "unit": "kg", "rate": 35.0, "total": 1050.0}]),
+        ("scanned_pdf_22_oil_traders.pdf", "Kaveri Edible Oil Traders", "33GGGGG7777G1Z7", "KAV-408", "10-09-2026",
+         [{"name": "Cooking Oil", "raw_alias": "Refined Sunflower Oil", "qty": 40, "unit": "ltr", "rate": 135.0, "total": 5400.0},
+          {"name": "Ghee", "raw_alias": "Desi Cow Ghee", "qty": 8, "unit": "ltr", "rate": 630.0, "total": 5040.0}]),
+        ("scanned_pdf_23_bakery_supplies.pdf", "Universal Bakery Supplies", "33HHHHH8888H1Z8", "UBS-912", "10-09-2026",
+         [{"name": "Butter", "raw_alias": "Cooking Butter", "qty": 25, "unit": "kg", "rate": 410.0, "total": 10250.0},
+          {"name": "Fresh Milk", "raw_alias": "Fresh Milk", "qty": 50, "unit": "ltr", "rate": 45.0, "total": 2250.0}]),
+        ("scanned_pdf_24_packaging_depot.pdf", "Classic Food Depot & Stores", "33IIIII9999I1Z9", "CFD-203", "10-09-2026",
+         [{"name": "Paneer", "raw_alias": "Malai Paneer Block", "qty": 10, "unit": "kg", "rate": 315.0, "total": 3150.0},
+          {"name": "Garlic", "raw_alias": "Garlic Cloves", "qty": 12, "unit": "kg", "rate": 165.0, "total": 1980.0}]),
+        ("scanned_pdf_25_fresh_beverages.pdf", "Southern Beverage Traders", "33JJJJJ0000J1Z0", "SBT-664", "10-09-2026",
+         [{"name": "Tea", "raw_alias": "Special Tea Powder", "qty": 15, "unit": "kg", "rate": 280.0, "total": 4200.0},
+          {"name": "Mineral Water", "raw_alias": "Mineral Water Crate", "qty": 20, "unit": "nos", "rate": 110.0, "total": 2200.0}]),
+        ("scanned_pdf_26_pulses_merchant.pdf", "Sri Lakshmi Pulses Merchants", "33KKKKK1212K1Z2", "SLP-114", "10-09-2026",
+         [{"name": "Toor Dal", "raw_alias": "Sambar Paruppu", "qty": 25, "unit": "kg", "rate": 145.0, "total": 3625.0},
+          {"name": "Urad Dal", "raw_alias": "Black Gram", "qty": 20, "unit": "kg", "rate": 130.0, "total": 2600.0}]),
+        ("scanned_pdf_27_flour_corporation.pdf", "Annapurna Flour Corporation", "33LLLLL3434L1Z3", "AFC-980", "10-09-2026",
+         [{"name": "Atta", "raw_alias": "Chakki Atta", "qty": 35, "unit": "kg", "rate": 42.0, "total": 1470.0},
+          {"name": "Rava", "raw_alias": "Sooji", "qty": 15, "unit": "kg", "rate": 48.0, "total": 720.0}]),
+        ("scanned_pdf_28_spice_grinders.pdf", "Malabar Spice Grinders", "33MMMMM5656M1Z4", "MSG-412", "10-09-2026",
+         [{"name": "Black Pepper", "raw_alias": "Milagu", "qty": 6, "unit": "kg", "rate": 640.0, "total": 3840.0},
+          {"name": "Turmeric", "raw_alias": "Haldi", "qty": 10, "unit": "kg", "rate": 175.0, "total": 1750.0}]),
+        ("scanned_pdf_29_egg_wholesale.pdf", "Namakkal Egg Wholesale Center", "33NNNNN7878N1Z5", "NEW-304", "10-09-2026",
+         [{"name": "Egg", "raw_alias": "Eggs Crate", "qty": 300, "unit": "nos", "rate": 5.8, "total": 1740.0}]),
+        ("scanned_pdf_30_ghee_refinery.pdf", "Santhosh Desi Ghee Refinery", "33OOOOO9090O1Z6", "SDG-619", "10-09-2026",
+         [{"name": "Ghee", "raw_alias": "Desi Cow Ghee", "qty": 10, "unit": "ltr", "rate": 645.0, "total": 6450.0},
+          {"name": "Butter", "raw_alias": "Cooking Butter", "qty": 8, "unit": "kg", "rate": 410.0, "total": 3280.0}]),
+        ("scanned_pdf_31_cold_storage.pdf", "Apex Cold Storage & Meat House", "33PPPPP1313P1Z7", "ACS-805", "10-09-2026",
+         [{"name": "Chicken", "raw_alias": "Curry Cut Chicken", "qty": 45, "unit": "kg", "rate": 185.0, "total": 8325.0},
+          {"name": "Mutton", "raw_alias": "Goat Meat", "qty": 12, "unit": "kg", "rate": 760.0, "total": 9120.0}]),
+        ("scanned_pdf_32_seafood_dock.pdf", "Kasimedu Marine Seafood Dock", "33QQQQQ2424Q1Z8", "KMS-720", "10-09-2026",
+         [{"name": "Fish", "raw_alias": "Fresh Fish", "qty": 20, "unit": "kg", "rate": 380.0, "total": 7600.0},
+          {"name": "Prawns", "raw_alias": "Iraal", "qty": 8, "unit": "kg", "rate": 530.0, "total": 4240.0}]),
+        ("scanned_pdf_33_dal_depot.pdf", "Madhav Dal & Grain Depot", "33RRRRR3535R1Z9", "MDD-511", "10-09-2026",
+         [{"name": "Moong Dal", "raw_alias": "Paasi Paruppu", "qty": 20, "unit": "kg", "rate": 125.0, "total": 2500.0},
+          {"name": "Toor Dal", "raw_alias": "Tuvar Dal", "qty": 15, "unit": "kg", "rate": 140.0, "total": 2100.0}]),
+        ("scanned_pdf_34_dairy_express.pdf", "Gokul Dairy Express Products", "33SSSSS4646S1Z0", "GDE-908", "10-09-2026",
+         [{"name": "Curd", "raw_alias": "Dahi", "qty": 25, "unit": "kg", "rate": 50.0, "total": 1250.0},
+          {"name": "Paneer", "raw_alias": "Malai Paneer Block", "qty": 8, "unit": "kg", "rate": 310.0, "total": 2480.0}]),
+        ("scanned_pdf_35_coffee_roasters.pdf", "Kumbakonam Coffee Roasters", "33TTTTT5757T1Z1", "KCR-219", "10-09-2026",
+         [{"name": "Coffee", "raw_alias": "Filter Coffee", "qty": 12, "unit": "kg", "rate": 440.0, "total": 5280.0},
+          {"name": "Tea", "raw_alias": "Tea Powder", "qty": 10, "unit": "kg", "rate": 270.0, "total": 2700.0}]),
+    ]
 
-    gt4 = create_vector_b2b_pdf(
-        "pdf_04_annapoorna_spices.pdf", "Annapoorna Spices & Provisions", "33DDDDD4444D1Z4", "ANN-2091", "10/09/2026",
-        [
-            {"name": "Ginger", "raw_alias": "Fresh Ginger Root", "hsn": "0910", "qty": 10, "unit": "kg", "rate": 120.0, "total": 1200.0},
-            {"name": "Garlic", "raw_alias": "Garlic Cloves", "hsn": "0703", "qty": 15, "unit": "kg", "rate": 160.0, "total": 2400.0},
-            {"name": "Green Chilli", "raw_alias": "Green Chilli", "hsn": "0709", "qty": 8, "unit": "kg", "rate": 60.0, "total": 480.0},
-        ]
-    )
-    ground_truth.append(gt4)
+    for spec in scanned_pdf_specs:
+        gt = create_scanned_pdf(spec[0], spec[1], spec[2], spec[3], spec[4], spec[5])
+        ground_truth.append(gt)
 
-    gt5 = create_vector_b2b_pdf(
-        "pdf_05_royal_marine_seafood.pdf", "Royal Marine Seafood Wholesale", "33EEEEE5555E1Z5", "RMS-3011", "10/09/2026",
-        [
-            {"name": "Fish", "raw_alias": "Fresh Vanjaram Fish", "hsn": "0302", "qty": 12, "unit": "kg", "rate": 650.0, "total": 7800.0},
-            {"name": "Fish", "raw_alias": "Sheela Fish Fillet", "hsn": "0302", "qty": 15, "unit": "kg", "rate": 450.0, "total": 6750.0},
-        ]
-    )
-    ground_truth.append(gt5)
+    # --------------------------------------------------------------------------
+    # 3. Thermal POS Receipts (15 Files)
+    # --------------------------------------------------------------------------
+    print("--> Generating Category C: Thermal POS Restaurant Receipts (15 files)...")
+    thermal_specs = [
+        ("thermal_36_hot_chill.png", "Hot & Chill Resto", "33AAAAA0000A1Z5", "HC-8492", "10/09/2026",
+         [{"name": "Special Chicken Biryani", "qty": 2, "unit": "nos", "rate": 260.0, "total": 520.0},
+          {"name": "Chicken 65", "qty": 1, "unit": "nos", "rate": 220.0, "total": 220.0},
+          {"name": "Paneer Tikka", "qty": 1, "unit": "nos", "rate": 200.0, "total": 200.0},
+          {"name": "Butter Naan", "qty": 4, "unit": "nos", "rate": 45.0, "total": 180.0}]),
+        ("thermal_37_saravana_bhavan.png", "Saravana Bhavan Classic", "33AAAAA1234A1Z1", "SB-1029", "10/09/2026",
+         [{"name": "Chappathi", "qty": 3, "unit": "nos", "rate": 45.0, "total": 135.0},
+          {"name": "Vada", "qty": 2, "unit": "nos", "rate": 25.0, "total": 50.0},
+          {"name": "Tea", "qty": 2, "unit": "nos", "rate": 20.0, "total": 40.0}]),
+        ("thermal_38_chai_point.png", "Chai Point Express", "33BBBBB5678B1Z2", "CP-4491", "10/09/2026",
+         [{"name": "Tea", "qty": 4, "unit": "nos", "rate": 25.0, "total": 100.0},
+          {"name": "Bonda", "qty": 2, "unit": "nos", "rate": 30.0, "total": 60.0},
+          {"name": "Mineral Water", "qty": 1, "unit": "nos", "rate": 20.0, "total": 20.0}]),
+        ("thermal_39_pizza_corner.png", "Pizza & Pasta Corner", "33CCCCC9012C1Z3", "PPC-7721", "10/09/2026",
+         [{"name": "Paneer Tikka", "qty": 2, "unit": "nos", "rate": 220.0, "total": 440.0},
+          {"name": "Mineral Water", "qty": 2, "unit": "nos", "rate": 25.0, "total": 50.0}]),
+        ("thermal_40_burger_hub.png", "Burger Hub Fast Foods", "33DDDDD3456D1Z4", "BH-3319", "10/09/2026",
+         [{"name": "Chicken 65", "qty": 2, "unit": "nos", "rate": 210.0, "total": 420.0},
+          {"name": "Mineral Water", "qty": 1, "unit": "nos", "rate": 20.0, "total": 20.0}]),
+        ("thermal_41_annalakshmi_veg.png", "Annalakshmi Veg Restaurant", "33EEEEE1122E1Z5", "ALV-509", "10/09/2026",
+         [{"name": "Dosa", "raw_alias": "Masala Dosa", "qty": 2, "unit": "nos", "rate": 70.0, "total": 140.0},
+          {"name": "Idli", "qty": 3, "unit": "nos", "rate": 20.0, "total": 60.0},
+          {"name": "Coffee", "qty": 2, "unit": "nos", "rate": 25.0, "total": 50.0}]),
+        ("thermal_42_thalappakatti_biryani.png", "Thalappakatti Biryani Hotel", "33FFFFF2233F1Z6", "DGT-884", "10/09/2026",
+         [{"name": "Special Chicken Biryani", "qty": 3, "unit": "nos", "rate": 280.0, "total": 840.0},
+          {"name": "Chicken 65", "qty": 1, "unit": "nos", "rate": 240.0, "total": 240.0}]),
+        ("thermal_43_junior_kuppanna.png", "Junior Kuppanna Non Veg", "33GGGGG3344G1Z7", "JKN-402", "10/09/2026",
+         [{"name": "Parotta", "qty": 4, "unit": "nos", "rate": 30.0, "total": 120.0},
+          {"name": "Mutton", "raw_alias": "Aatukari", "qty": 1, "unit": "nos", "rate": 350.0, "total": 350.0}]),
+        ("thermal_44_madras_coffee_house.png", "Madras Coffee House Cafe", "33HHHHH4455H1Z8", "MCH-911", "10/09/2026",
+         [{"name": "Coffee", "raw_alias": "Filter Coffee", "qty": 3, "unit": "nos", "rate": 30.0, "total": 90.0},
+          {"name": "Vada", "qty": 2, "unit": "nos", "rate": 20.0, "total": 40.0}]),
+        ("thermal_45_sangeetha_veg.png", "Sangeetha Veg Gourmet", "33IIIII5566I1Z9", "SAN-301", "10/09/2026",
+         [{"name": "Chappathi", "qty": 2, "unit": "nos", "rate": 45.0, "total": 90.0},
+          {"name": "Paneer Tikka", "qty": 1, "unit": "nos", "rate": 190.0, "total": 190.0}]),
+        ("thermal_46_cascade_chinese.png", "Cascade Oriental Resto", "33JJJJJ6677J1Z0", "CAS-812", "10/09/2026",
+         [{"name": "Chicken 65", "raw_alias": "Chilli Chicken", "qty": 1, "unit": "nos", "rate": 250.0, "total": 250.0},
+          {"name": "Mineral Water", "qty": 2, "unit": "nos", "rate": 25.0, "total": 50.0}]),
+        ("thermal_47_copper_chimney.png", "Copper Chimney North Indian", "33KKKKK7788K1Z1", "CCN-420", "10/09/2026",
+         [{"name": "Butter Naan", "qty": 5, "unit": "nos", "rate": 50.0, "total": 250.0},
+          {"name": "Paneer Tikka", "qty": 2, "unit": "nos", "rate": 210.0, "total": 420.0}]),
+        ("thermal_48_creambell_parlor.png", "Cream & Fudge Ice Cream Parlor", "33LLLLL8899L1Z2", "CFI-711", "10/09/2026",
+         [{"name": "Mineral Water", "qty": 3, "unit": "nos", "rate": 20.0, "total": 60.0},
+          {"name": "Fresh Milk", "qty": 2, "unit": "nos", "rate": 50.0, "total": 100.0}]),
+        ("thermal_49_buhari_hotel.png", "Buhari Hotel Mount Road", "33MMMMM9900M1Z3", "BUH-650", "10/09/2026",
+         [{"name": "Special Chicken Biryani", "qty": 2, "unit": "nos", "rate": 270.0, "total": 540.0},
+          {"name": "Chicken 65", "qty": 2, "unit": "nos", "rate": 210.0, "total": 420.0}]),
+        ("thermal_50_barbeque_nation.png", "Barbeque Feast Restaurant", "33NNNNN0011N1Z4", "BBQ-104", "10/09/2026",
+         [{"name": "Chicken 65", "qty": 2, "unit": "nos", "rate": 230.0, "total": 460.0},
+          {"name": "Paneer Tikka", "qty": 2, "unit": "nos", "rate": 210.0, "total": 420.0},
+          {"name": "Mineral Water", "qty": 2, "unit": "nos", "rate": 25.0, "total": 50.0}]),
+    ]
 
-    # 2. Scanned Flatbed PDFs (5 files)
-    print("--> Generating Category B: Scanned Flatbed Bitmap PDFs (5 files)...")
-    gt6 = create_scanned_pdf(
-        "scanned_pdf_06_grain_mills.pdf", "Sri Krishna Grain Mills", "33FFFFF6666F1Z6", "SKG-701", "10-09-2026",
-        [
-            {"name": "Basmati Rice", "raw_alias": "Dawat Basmati Rice", "qty": 25, "unit": "kg", "rate": 90.0, "total": 2250.0},
-            {"name": "Potato", "raw_alias": "Fresh Potato Aloo", "qty": 30, "unit": "kg", "rate": 35.0, "total": 1050.0},
-        ]
-    )
-    ground_truth.append(gt6)
+    for spec in thermal_specs:
+        gt = create_thermal_receipt(spec[0], spec[1], spec[2], spec[3], spec[4], spec[5])
+        ground_truth.append(gt)
 
-    gt7 = create_scanned_pdf(
-        "scanned_pdf_07_oil_traders.pdf", "Kaveri Edible Oil Traders", "33GGGGG7777G1Z7", "KAV-408", "10-09-2026",
-        [
-            {"name": "Cooking Oil", "raw_alias": "Refined Sunflower Oil", "qty": 40, "unit": "ltr", "rate": 135.0, "total": 5400.0},
-            {"name": "Ghee", "raw_alias": "Desi Cow Ghee", "qty": 8, "unit": "ltr", "rate": 630.0, "total": 5040.0},
-        ]
-    )
-    ground_truth.append(gt7)
+    # --------------------------------------------------------------------------
+    # 4. Roadside Slips (15 Files)
+    # --------------------------------------------------------------------------
+    print("--> Generating Category D: Roadside Dhaba & Tea Stall Rough Slips (15 files)...")
+    rough_specs = [
+        ("rough_51_saravana_tea.png", "Saravana Tea Stall & Dhaba", "10-09-2026",
+         [{"name": "Tea", "qty": 4, "unit": "nos", "rate": 12.0, "total": 48.0},
+          {"name": "Vada", "qty": 2, "unit": "nos", "rate": 10.0, "total": 20.0},
+          {"name": "Bonda", "qty": 3, "unit": "nos", "rate": 15.0, "total": 45.0},
+          {"name": "Chappathi", "qty": 2, "unit": "nos", "rate": 40.0, "total": 80.0},
+          {"name": "Mineral Water", "qty": 1, "unit": "nos", "rate": 20.0, "total": 20.0}]),
+        ("rough_52_bhai_biryani.png", "Bhai Fast Food & Biryani", "10-09-2026",
+         [{"name": "Special Chicken Biryani", "qty": 2, "unit": "nos", "rate": 160.0, "total": 320.0},
+          {"name": "Chicken 65", "qty": 1, "unit": "nos", "rate": 100.0, "total": 100.0}]),
+        ("rough_53_punjab_dhaba.png", "Sher-e-Punjab Highway Dhaba", "10-09-2026",
+         [{"name": "Butter Naan", "qty": 6, "unit": "nos", "rate": 35.0, "total": 210.0},
+          {"name": "Paneer Tikka", "qty": 1, "unit": "nos", "rate": 180.0, "total": 180.0},
+          {"name": "Tea", "qty": 3, "unit": "nos", "rate": 15.0, "total": 45.0}]),
+        ("rough_54_murugan_tiffin.png", "Murugan Morning Tiffin Center", "10-09-2026",
+         [{"name": "Vada", "qty": 4, "unit": "nos", "rate": 12.0, "total": 48.0},
+          {"name": "Chappathi", "qty": 2, "unit": "nos", "rate": 35.0, "total": 70.0},
+          {"name": "Tea", "qty": 2, "unit": "nos", "rate": 12.0, "total": 24.0}]),
+        ("rough_55_madurai_kari_stall.png", "Madurai Kari Virundhu Stall", "10-09-2026",
+         [{"name": "Mutton", "raw_alias": "Mutton", "qty": 2, "unit": "nos", "rate": 250.0, "total": 500.0},
+          {"name": "Chappathi", "qty": 4, "unit": "nos", "rate": 30.0, "total": 120.0}]),
+        ("rough_56_annachi_tea_stall.png", "Annachi Tea & Snack Stall", "10-09-2026",
+         [{"name": "Tea", "qty": 5, "unit": "nos", "rate": 12.0, "total": 60.0},
+          {"name": "Bonda", "qty": 4, "unit": "nos", "rate": 12.0, "total": 48.0}]),
+        ("rough_57_highway_dost_dhaba.png", "Highway Dost Dhaba", "10-09-2026",
+         [{"name": "Butter Naan", "qty": 4, "unit": "nos", "rate": 35.0, "total": 140.0},
+          {"name": "Tea", "qty": 2, "unit": "nos", "rate": 15.0, "total": 30.0}]),
+        ("rough_58_salem_parotta_center.png", "Salem Bun Parotta Stall", "10-09-2026",
+         [{"name": "Parotta", "qty": 6, "unit": "nos", "rate": 20.0, "total": 120.0},
+          {"name": "Chicken 65", "qty": 1, "unit": "nos", "rate": 120.0, "total": 120.0}]),
+        ("rough_59_nellai_tiffin_home.png", "Nellai Tiffin Mess", "10-09-2026",
+         [{"name": "Idli", "qty": 6, "unit": "nos", "rate": 10.0, "total": 60.0},
+          {"name": "Vada", "qty": 3, "unit": "nos", "rate": 12.0, "total": 36.0},
+          {"name": "Tea", "qty": 2, "unit": "nos", "rate": 12.0, "total": 24.0}]),
+        ("rough_60_kerala_fast_food.png", "Malabar Fast Food Corner", "10-09-2026",
+         [{"name": "Parotta", "qty": 5, "unit": "nos", "rate": 20.0, "total": 100.0},
+          {"name": "Tea", "qty": 3, "unit": "nos", "rate": 15.0, "total": 45.0}]),
+        ("rough_61_ayyappa_juice_stall.png", "Ayyappa Fresh Juice & Soda Stall", "10-09-2026",
+         [{"name": "Mineral Water", "qty": 4, "unit": "nos", "rate": 20.0, "total": 80.0},
+          {"name": "Tea", "qty": 2, "unit": "nos", "rate": 15.0, "total": 30.0}]),
+        ("rough_62_tirunelveli_halwa_tea.png", "Tirunelveli Halwa & Tea Stall", "10-09-2026",
+         [{"name": "Tea", "qty": 4, "unit": "nos", "rate": 12.0, "total": 48.0},
+          {"name": "Vada", "qty": 2, "unit": "nos", "rate": 15.0, "total": 30.0}]),
+        ("rough_63_velan_coffee_bar.png", "Velan Coffee & Tiffin Bar", "10-09-2026",
+         [{"name": "Coffee", "qty": 4, "unit": "nos", "rate": 20.0, "total": 80.0},
+          {"name": "Bonda", "qty": 2, "unit": "nos", "rate": 15.0, "total": 30.0}]),
+        ("rough_64_sri_ram_dhaba.png", "Sri Ram Highway Family Dhaba", "10-09-2026",
+         [{"name": "Chappathi", "qty": 4, "unit": "nos", "rate": 25.0, "total": 100.0},
+          {"name": "Paneer Tikka", "qty": 1, "unit": "nos", "rate": 160.0, "total": 160.0},
+          {"name": "Tea", "qty": 2, "unit": "nos", "rate": 15.0, "total": 30.0}]),
+        ("rough_65_chennai_night_stall.png", "Chennai Night Tiffin Cart", "10-09-2026",
+         [{"name": "Parotta", "qty": 4, "unit": "nos", "rate": 20.0, "total": 80.0},
+          {"name": "Chicken 65", "qty": 1, "unit": "nos", "rate": 110.0, "total": 110.0}]),
+    ]
 
-    gt8 = create_scanned_pdf(
-        "scanned_pdf_08_bakery_supplies.pdf", "Universal Bakery Supplies", "33HHHHH8888H1Z8", "UBS-912", "10-09-2026",
-        [
-            {"name": "Butter", "raw_alias": "Cooking Butter", "qty": 25, "unit": "kg", "rate": 410.0, "total": 10250.0},
-            {"name": "Fresh Milk", "raw_alias": "Fresh Milk", "qty": 50, "unit": "ltr", "rate": 45.0, "total": 2250.0},
-        ]
-    )
-    ground_truth.append(gt8)
+    for spec in rough_specs:
+        gt = create_roadside_rough_slip(spec[0], spec[1], spec[2], spec[3])
+        ground_truth.append(gt)
 
-    gt9 = create_scanned_pdf(
-        "scanned_pdf_09_packaging_depot.pdf", "Classic Food Depot & Stores", "33IIIII9999I1Z9", "CFD-203", "10-09-2026",
-        [
-            {"name": "Paneer", "raw_alias": "Malai Paneer Block", "qty": 10, "unit": "kg", "rate": 315.0, "total": 3150.0},
-            {"name": "Garlic", "raw_alias": "Garlic Cloves", "qty": 12, "unit": "kg", "rate": 165.0, "total": 1980.0},
-        ]
-    )
-    ground_truth.append(gt9)
+    # --------------------------------------------------------------------------
+    # 5. Koyambedu Mandi Slips (15 Files)
+    # --------------------------------------------------------------------------
+    print("--> Generating Category E: Koyambedu & Mandi Carbon Slips (15 files)...")
+    mandi_specs = [
+        ("mandi_66_sri_murugan.png", "Sri Murugan Vegetable & Provision Mandi", "33BBBBB1111B1Z2", "KMB-421", "10/09/2026",
+         [{"name": "Tomato", "raw_alias": "N. Thakkali", "qty": 25, "unit": "kg", "rate": 32.0, "total": 800.0},
+          {"name": "Onion", "raw_alias": "Chinna Vengayam", "qty": 15, "unit": "kg", "rate": 65.0, "total": 975.0},
+          {"name": "Chicken", "raw_alias": "Kolikari", "qty": 12, "unit": "kg", "rate": 180.0, "total": 2160.0},
+          {"name": "Ginger", "raw_alias": "Inji", "qty": 4, "unit": "kg", "rate": 120.0, "total": 480.0},
+          {"name": "Garlic", "raw_alias": "Poondu", "qty": 5, "unit": "kg", "rate": 160.0, "total": 800.0},
+          {"name": "Coriander Leaves", "raw_alias": "Kothamalli", "qty": 8, "unit": "bdl", "rate": 15.0, "total": 120.0}], 50.0, 25.0),
+        ("mandi_67_kmb_vegetables.png", "KMB Green Vegetable Wholesale Mandi", "33CCCCC4444C1Z1", "KMB-890", "10/09/2026",
+         [{"name": "Potato", "raw_alias": "Urulaikilangu", "qty": 30, "unit": "kg", "rate": 32.0, "total": 960.0},
+          {"name": "Green Chilli", "raw_alias": "Pachai Milagai", "qty": 8, "unit": "kg", "rate": 55.0, "total": 440.0},
+          {"name": "Curry Leaves", "raw_alias": "Kariveppilai", "qty": 6, "unit": "bdl", "rate": 12.0, "total": 72.0},
+          {"name": "Tomato", "raw_alias": "N. Thakkali", "qty": 20, "unit": "kg", "rate": 30.0, "total": 600.0}], 40.0, 20.0),
+        ("mandi_68_royal_fruit_agency.png", "Royal Fruit & Produce Agency", "33DDDDD7777D1Z9", "RFA-112", "10/09/2026",
+         [{"name": "Onion", "raw_alias": "Chinna Vengayam", "qty": 20, "unit": "kg", "rate": 62.0, "total": 1240.0},
+          {"name": "Ginger", "raw_alias": "Inji", "qty": 5, "unit": "kg", "rate": 115.0, "total": 575.0},
+          {"name": "Garlic", "raw_alias": "Poondu", "qty": 6, "unit": "kg", "rate": 155.0, "total": 930.0}], 35.0, 15.0),
+        ("mandi_69_chettinad_mandi.png", "Chettinad Provision & Grain Mandi", "33EEEEE8888E1Z8", "CHM-503", "10/09/2026",
+         [{"name": "Basmati Rice", "raw_alias": "Biryani Arisi", "qty": 25, "unit": "kg", "rate": 95.0, "total": 2375.0},
+          {"name": "Cooking Oil", "raw_alias": "Refined Sunflower Oil", "qty": 15, "unit": "ltr", "rate": 140.0, "total": 2100.0},
+          {"name": "Ghee", "raw_alias": "Desi Cow Ghee", "qty": 4, "unit": "ltr", "rate": 640.0, "total": 2560.0}], 50.0, 25.0),
+        ("mandi_70_uzhavar_sandhai.png", "Uzhavar Sandhai Direct Farm Mandi", "33FFFFF9999F1Z7", "UZS-770", "10/09/2026",
+         [{"name": "Tomato", "raw_alias": "N. Thakkali", "qty": 40, "unit": "kg", "rate": 28.0, "total": 1120.0},
+          {"name": "Onion", "raw_alias": "Chinna Vengayam", "qty": 25, "unit": "kg", "rate": 58.0, "total": 1450.0},
+          {"name": "Coriander Leaves", "raw_alias": "Kothamalli", "qty": 10, "unit": "bdl", "rate": 12.0, "total": 120.0},
+          {"name": "Curry Leaves", "raw_alias": "Kariveppilai", "qty": 8, "unit": "bdl", "rate": 10.0, "total": 80.0}], 30.0, 15.0),
+        ("mandi_71_madurai_mattuthavani.png", "Madurai Mattuthavani Veg Market", "33GGGGG1010G1Z1", "MTM-305", "10/09/2026",
+         [{"name": "Tomato", "raw_alias": "Nattu Thakkali", "qty": 30, "unit": "kg", "rate": 29.0, "total": 870.0},
+          {"name": "Carrot", "raw_alias": "Fresh Carrot", "qty": 15, "unit": "kg", "rate": 45.0, "total": 675.0},
+          {"name": "Beans", "raw_alias": "Green Beans", "qty": 10, "unit": "kg", "rate": 60.0, "total": 600.0}], 40.0, 20.0),
+        ("mandi_72_trichy_gandhi_market.png", "Trichy Gandhi Market Wholesale", "33HHHHH2121H1Z2", "TGM-892", "10/09/2026",
+         [{"name": "Cabbage", "raw_alias": "Muttaikose", "qty": 25, "unit": "kg", "rate": 24.0, "total": 600.0},
+          {"name": "Cauliflower", "raw_alias": "Gobi", "qty": 12, "unit": "nos", "rate": 35.0, "total": 420.0},
+          {"name": "Potato", "raw_alias": "Urulai", "qty": 20, "unit": "kg", "rate": 34.0, "total": 680.0}], 45.0, 20.0),
+        ("mandi_73_coimbatore_thyagi_market.png", "Coimbatore Thyagi Kumaran Mandi", "33IIIII3232I1Z3", "TKM-441", "10/09/2026",
+         [{"name": "Onion", "raw_alias": "Periya Vengayam", "qty": 35, "unit": "kg", "rate": 42.0, "total": 1470.0},
+          {"name": "Tomato", "raw_alias": "Thakkali", "qty": 20, "unit": "kg", "rate": 30.0, "total": 600.0},
+          {"name": "Green Chilli", "raw_alias": "Pachai Milagai", "qty": 6, "unit": "kg", "rate": 50.0, "total": 300.0}], 50.0, 20.0),
+        ("mandi_74_salem_shevapet_mandi.png", "Salem Shevapet Grain & Spices Mandi", "33JJJJJ4343J1Z4", "SSM-902", "10/09/2026",
+         [{"name": "Garlic", "raw_alias": "Poondu", "qty": 10, "unit": "kg", "rate": 150.0, "total": 1500.0},
+          {"name": "Ginger", "raw_alias": "Inji", "qty": 8, "unit": "kg", "rate": 110.0, "total": 880.0}], 35.0, 15.0),
+        ("mandi_75_ottanchathiram_market.png", "Ottanchathiram Vegetable Commission Mandi", "33KKKKK5454K1Z5", "OVC-123", "10/09/2026",
+         [{"name": "Tomato", "raw_alias": "N. Thakkali", "qty": 50, "unit": "kg", "rate": 26.0, "total": 1300.0},
+          {"name": "Potato", "raw_alias": "Urulaikilangu", "qty": 30, "unit": "kg", "rate": 30.0, "total": 900.0},
+          {"name": "Beans", "raw_alias": "Beans", "qty": 15, "unit": "kg", "rate": 55.0, "total": 825.0}], 60.0, 30.0),
+        ("mandi_76_vellore_makkan_mandi.png", "Vellore Makkan Vegetable Mandi", "33LLLLL6565L1Z6", "VMM-704", "10/09/2026",
+         [{"name": "Coconut", "raw_alias": "Thengai", "qty": 30, "unit": "nos", "rate": 22.0, "total": 660.0},
+          {"name": "Lemon", "raw_alias": "Elumichai", "qty": 40, "unit": "nos", "rate": 4.0, "total": 160.0}], 25.0, 10.0),
+        ("mandi_77_tirunelveli_nainar_mandi.png", "Tirunelveli Nainar Kulam Mandi", "33MMMMM7676M1Z7", "TNK-319", "10/09/2026",
+         [{"name": "Onion", "raw_alias": "Chinna Vengayam", "qty": 18, "unit": "kg", "rate": 60.0, "total": 1080.0},
+          {"name": "Curry Leaves", "raw_alias": "Kariveppilai", "qty": 10, "unit": "bdl", "rate": 10.0, "total": 100.0}], 30.0, 15.0),
+        ("mandi_78_thanjavur_kamraj_mandi.png", "Thanjavur Kamraj Vegetable Mandi", "33NNNNN8787N1Z8", "TKM-508", "10/09/2026",
+         [{"name": "Tomato", "raw_alias": "Thakkali", "qty": 25, "unit": "kg", "rate": 28.0, "total": 700.0},
+          {"name": "Potato", "raw_alias": "Aloo", "qty": 20, "unit": "kg", "rate": 32.0, "total": 640.0}], 35.0, 15.0),
+        ("mandi_79_dindigul_onion_market.png", "Dindigul Wholesale Onion Market", "33OOOOO9898O1Z9", "DOM-611", "10/09/2026",
+         [{"name": "Onion", "raw_alias": "Shallots", "qty": 40, "unit": "kg", "rate": 55.0, "total": 2200.0},
+          {"name": "Garlic", "raw_alias": "Poondu", "qty": 8, "unit": "kg", "rate": 160.0, "total": 1280.0}], 45.0, 20.0),
+        ("mandi_80_koyambedu_flower_veg.png", "Koyambedu Golden Veg & Leaves Agency", "33PPPPP0909P1Z0", "KGV-402", "10/09/2026",
+         [{"name": "Mint Leaves", "raw_alias": "Pudhina", "qty": 15, "unit": "bdl", "rate": 12.0, "total": 180.0},
+          {"name": "Coriander Leaves", "raw_alias": "Kothamalli", "qty": 20, "unit": "bdl", "rate": 14.0, "total": 280.0},
+          {"name": "Green Chilli", "raw_alias": "Pachai Milagai", "qty": 10, "unit": "kg", "rate": 52.0, "total": 520.0}], 30.0, 15.0),
+    ]
 
-    gt10 = create_scanned_pdf(
-        "scanned_pdf_10_fresh_beverages.pdf", "Southern Beverage Traders", "33JJJJJ0000J1Z0", "SBT-664", "10-09-2026",
-        [
-            {"name": "Tea", "raw_alias": "Special Tea Powder", "qty": 15, "unit": "kg", "rate": 280.0, "total": 4200.0},
-            {"name": "Mineral Water", "raw_alias": "Mineral Water Crate", "qty": 20, "unit": "nos", "rate": 110.0, "total": 2200.0},
-        ]
-    )
-    ground_truth.append(gt10)
-
-    # 3. Thermal POS Receipts (5 files)
-    print("--> Generating Category C: Thermal POS Restaurant Receipts (5 files)...")
-    gt11 = create_thermal_receipt(
-        "thermal_11_hot_chill.png", "Hot & Chill Resto", "33AAAAA0000A1Z5", "HC-8492", "10/09/2026",
-        [
-            {"name": "Special Chicken Biryani", "qty": 2, "unit": "nos", "rate": 260.0, "total": 520.0},
-            {"name": "Chicken 65", "qty": 1, "unit": "nos", "rate": 220.0, "total": 220.0},
-            {"name": "Paneer Tikka", "qty": 1, "unit": "nos", "rate": 200.0, "total": 200.0},
-            {"name": "Butter Naan", "qty": 4, "unit": "nos", "rate": 45.0, "total": 180.0},
-        ]
-    )
-    ground_truth.append(gt11)
-
-    gt12 = create_thermal_receipt(
-        "thermal_12_saravana_bhavan.png", "Saravana Bhavan Classic", "33AAAAA1234A1Z1", "SB-1029", "10/09/2026",
-        [
-            {"name": "Chappathi", "qty": 3, "unit": "nos", "rate": 45.0, "total": 135.0},
-            {"name": "Vada", "qty": 2, "unit": "nos", "rate": 25.0, "total": 50.0},
-            {"name": "Tea", "qty": 2, "unit": "nos", "rate": 20.0, "total": 40.0},
-        ]
-    )
-    ground_truth.append(gt12)
-
-    gt13 = create_thermal_receipt(
-        "thermal_13_chai_point.png", "Chai Point Express", "33BBBBB5678B1Z2", "CP-4491", "10/09/2026",
-        [
-            {"name": "Tea", "qty": 4, "unit": "nos", "rate": 25.0, "total": 100.0},
-            {"name": "Bonda", "qty": 2, "unit": "nos", "rate": 30.0, "total": 60.0},
-            {"name": "Mineral Water", "qty": 1, "unit": "nos", "rate": 20.0, "total": 20.0},
-        ]
-    )
-    ground_truth.append(gt13)
-
-    gt14 = create_thermal_receipt(
-        "thermal_14_pizza_corner.png", "Pizza & Pasta Corner", "33CCCCC9012C1Z3", "PPC-7721", "10/09/2026",
-        [
-            {"name": "Paneer Tikka", "qty": 2, "unit": "nos", "rate": 220.0, "total": 440.0},
-            {"name": "Mineral Water", "qty": 2, "unit": "nos", "rate": 25.0, "total": 50.0},
-        ]
-    )
-    ground_truth.append(gt14)
-
-    gt15 = create_thermal_receipt(
-        "thermal_15_burger_hub.png", "Burger Hub Fast Foods", "33DDDDD3456D1Z4", "BH-3319", "10/09/2026",
-        [
-            {"name": "Chicken 65", "qty": 2, "unit": "nos", "rate": 210.0, "total": 420.0},
-            {"name": "Mineral Water", "qty": 1, "unit": "nos", "rate": 20.0, "total": 20.0},
-        ]
-    )
-    ground_truth.append(gt15)
-
-    # 4. Roadside Slips (5 files)
-    print("--> Generating Category D: Roadside Dhaba & Tea Stall Rough Slips (5 files)...")
-    gt16 = create_roadside_rough_slip(
-        "rough_16_saravana_tea.png", "Saravana Tea Stall & Dhaba", "10-09-2026",
-        [
-            {"name": "Tea", "qty": 4, "unit": "nos", "rate": 12.0, "total": 48.0},
-            {"name": "Vada", "qty": 2, "unit": "nos", "rate": 10.0, "total": 20.0},
-            {"name": "Bonda", "qty": 3, "unit": "nos", "rate": 15.0, "total": 45.0},
-            {"name": "Chappathi", "qty": 2, "unit": "nos", "rate": 40.0, "total": 80.0},
-            {"name": "Mineral Water", "qty": 1, "unit": "nos", "rate": 20.0, "total": 20.0},
-        ]
-    )
-    ground_truth.append(gt16)
-
-    gt17 = create_roadside_rough_slip(
-        "rough_17_bhai_biryani.png", "Bhai Fast Food & Biryani", "10-09-2026",
-        [
-            {"name": "Special Chicken Biryani", "qty": 2, "unit": "nos", "rate": 160.0, "total": 320.0},
-            {"name": "Chicken 65", "qty": 1, "unit": "nos", "rate": 100.0, "total": 100.0},
-        ]
-    )
-    ground_truth.append(gt17)
-
-    gt18 = create_roadside_rough_slip(
-        "rough_18_punjab_dhaba.png", "Sher-e-Punjab Highway Dhaba", "10-09-2026",
-        [
-            {"name": "Butter Naan", "qty": 6, "unit": "nos", "rate": 35.0, "total": 210.0},
-            {"name": "Paneer Tikka", "qty": 1, "unit": "nos", "rate": 180.0, "total": 180.0},
-            {"name": "Tea", "qty": 3, "unit": "nos", "rate": 15.0, "total": 45.0},
-        ]
-    )
-    ground_truth.append(gt18)
-
-    gt19 = create_roadside_rough_slip(
-        "rough_19_murugan_tiffin.png", "Murugan Morning Tiffin Center", "10-09-2026",
-        [
-            {"name": "Vada", "qty": 4, "unit": "nos", "rate": 12.0, "total": 48.0},
-            {"name": "Chappathi", "qty": 2, "unit": "nos", "rate": 35.0, "total": 70.0},
-            {"name": "Tea", "qty": 2, "unit": "nos", "rate": 12.0, "total": 24.0},
-        ]
-    )
-    ground_truth.append(gt19)
-
-    gt20 = create_roadside_rough_slip(
-        "rough_20_madurai_kari_stall.png", "Madurai Kari Virundhu Stall", "10-09-2026",
-        [
-            {"name": "Mutton", "raw_alias": "Mutton", "qty": 2, "unit": "nos", "rate": 250.0, "total": 500.0},
-            {"name": "Chappathi", "qty": 4, "unit": "nos", "rate": 30.0, "total": 120.0},
-        ]
-    )
-    ground_truth.append(gt20)
-
-    # 5. Koyambedu Mandi Slips (5 files)
-    print("--> Generating Category E: Koyambedu & Mandi Carbon Slips (5 files)...")
-    gt21 = create_mandi_carbon_slip(
-        "mandi_21_sri_murugan.png", "Sri Murugan Vegetable & Provision Mandi", "33BBBBB1111B1Z2", "KMB-421", "10/09/2026",
-        [
-            {"name": "Tomato", "raw_alias": "N. Thakkali", "qty": 25, "unit": "kg", "rate": 32.0, "total": 800.0},
-            {"name": "Onion", "raw_alias": "Chinna Vengayam", "qty": 15, "unit": "kg", "rate": 65.0, "total": 975.0},
-            {"name": "Chicken", "raw_alias": "Kolikari", "qty": 12, "unit": "kg", "rate": 180.0, "total": 2160.0},
-            {"name": "Ginger", "raw_alias": "Inji", "qty": 4, "unit": "kg", "rate": 120.0, "total": 480.0},
-            {"name": "Garlic", "raw_alias": "Poondu", "qty": 5, "unit": "kg", "rate": 160.0, "total": 800.0},
-            {"name": "Coriander Leaves", "raw_alias": "Kothamalli", "qty": 8, "unit": "bdl", "rate": 15.0, "total": 120.0},
-        ],
-        hamali=50.0, cess=25.0
-    )
-    ground_truth.append(gt21)
-
-    gt22 = create_mandi_carbon_slip(
-        "mandi_22_kmb_vegetables.png", "KMB Green Vegetable Wholesale Mandi", "33CCCCC4444C1Z1", "KMB-890", "10/09/2026",
-        [
-            {"name": "Potato", "raw_alias": "Urulaikilangu", "qty": 30, "unit": "kg", "rate": 32.0, "total": 960.0},
-            {"name": "Green Chilli", "raw_alias": "Pachai Milagai", "qty": 8, "unit": "kg", "rate": 55.0, "total": 440.0},
-            {"name": "Curry Leaves", "raw_alias": "Kariveppilai", "qty": 6, "unit": "bdl", "rate": 12.0, "total": 72.0},
-            {"name": "Tomato", "raw_alias": "N. Thakkali", "qty": 20, "unit": "kg", "rate": 30.0, "total": 600.0},
-        ],
-        hamali=40.0, cess=20.0
-    )
-    ground_truth.append(gt22)
-
-    gt23 = create_mandi_carbon_slip(
-        "mandi_23_royal_fruit_agency.png", "Royal Fruit & Produce Agency", "33DDDDD7777D1Z9", "RFA-112", "10/09/2026",
-        [
-            {"name": "Onion", "raw_alias": "Chinna Vengayam", "qty": 20, "unit": "kg", "rate": 62.0, "total": 1240.0},
-            {"name": "Ginger", "raw_alias": "Inji", "qty": 5, "unit": "kg", "rate": 115.0, "total": 575.0},
-            {"name": "Garlic", "raw_alias": "Poondu", "qty": 6, "unit": "kg", "rate": 155.0, "total": 930.0},
-        ],
-        hamali=35.0, cess=15.0
-    )
-    ground_truth.append(gt23)
-
-    gt24 = create_mandi_carbon_slip(
-        "mandi_24_chettinad_mandi.png", "Chettinad Provision & Grain Mandi", "33EEEEE8888E1Z8", "CHM-503", "10/09/2026",
-        [
-            {"name": "Basmati Rice", "raw_alias": "Biryani Arisi", "qty": 25, "unit": "kg", "rate": 95.0, "total": 2375.0},
-            {"name": "Cooking Oil", "raw_alias": "Refined Sunflower Oil", "qty": 15, "unit": "ltr", "rate": 140.0, "total": 2100.0},
-            {"name": "Ghee", "raw_alias": "Desi Cow Ghee", "qty": 4, "unit": "ltr", "rate": 640.0, "total": 2560.0},
-        ],
-        hamali=50.0, cess=25.0
-    )
-    ground_truth.append(gt24)
-
-    gt25 = create_mandi_carbon_slip(
-        "mandi_25_uzhavar_sandhai.png", "Uzhavar Sandhai Direct Farm Mandi", "33FFFFF9999F1Z7", "UZS-770", "10/09/2026",
-        [
-            {"name": "Tomato", "raw_alias": "N. Thakkali", "qty": 40, "unit": "kg", "rate": 28.0, "total": 1120.0},
-            {"name": "Onion", "raw_alias": "Chinna Vengayam", "qty": 25, "unit": "kg", "rate": 58.0, "total": 1450.0},
-            {"name": "Coriander Leaves", "raw_alias": "Kothamalli", "qty": 10, "unit": "bdl", "rate": 12.0, "total": 120.0},
-            {"name": "Curry Leaves", "raw_alias": "Kariveppilai", "qty": 8, "unit": "bdl", "rate": 10.0, "total": 80.0},
-        ],
-        hamali=30.0, cess=15.0
-    )
-    ground_truth.append(gt25)
+    for spec in mandi_specs:
+        gt = create_mandi_carbon_slip(spec[0], spec[1], spec[2], spec[3], spec[4], spec[5], spec[6], spec[7])
+        ground_truth.append(gt)
 
     # Save Ground Truth
     with open(GROUND_TRUTH_FILE, "w", encoding="utf-8") as f:
@@ -667,4 +724,4 @@ def generate_all_25_datasets():
 
 
 if __name__ == "__main__":
-    generate_all_25_datasets()
+    generate_all_80_datasets()

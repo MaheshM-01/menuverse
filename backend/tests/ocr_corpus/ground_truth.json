@@ -186,7 +186,466 @@
     ]
   },
   {
-    "file": "scanned_pdf_06_grain_mills.pdf",
+    "file": "pdf_06_amul_dairy_union.pdf",
+    "type": "B2B_VECTOR_PDF",
+    "vendor_name": "Amul Dairy Products Union",
+    "gstin": "33FFFFF6666F1Z6",
+    "bill_number": "AMU-9021",
+    "date": "10/09/2026",
+    "subtotal": 14350.0,
+    "grand_total": 15067.5,
+    "items": [
+      {
+        "name": "Butter",
+        "raw_alias": "Amul Butter",
+        "hsn": "0405",
+        "qty": 25,
+        "unit": "kg",
+        "rate": 430.0,
+        "total": 10750.0
+      },
+      {
+        "name": "Cheese",
+        "raw_alias": "Processed Cheese",
+        "hsn": "0406",
+        "qty": 10,
+        "unit": "kg",
+        "rate": 360.0,
+        "total": 3600.0
+      }
+    ]
+  },
+  {
+    "file": "pdf_07_hatsun_agro.pdf",
+    "type": "B2B_VECTOR_PDF",
+    "vendor_name": "Hatsun Agro Product Ltd",
+    "gstin": "33GGGGG7777G1Z7",
+    "bill_number": "HAT-4412",
+    "date": "10/09/2026",
+    "subtotal": 5100.0,
+    "grand_total": 5355.0,
+    "items": [
+      {
+        "name": "Fresh Milk",
+        "raw_alias": "Cow Milk",
+        "hsn": "0401",
+        "qty": 80,
+        "unit": "ltr",
+        "rate": 45.0,
+        "total": 3600.0
+      },
+      {
+        "name": "Curd",
+        "raw_alias": "Curd",
+        "hsn": "0403",
+        "qty": 30,
+        "unit": "kg",
+        "rate": 50.0,
+        "total": 1500.0
+      }
+    ]
+  },
+  {
+    "file": "pdf_08_heritage_foods.pdf",
+    "type": "B2B_VECTOR_PDF",
+    "vendor_name": "Heritage Foods Limited",
+    "gstin": "33HHHHH8888H1Z8",
+    "bill_number": "HER-8891",
+    "date": "10/09/2026",
+    "subtotal": 10710.0,
+    "grand_total": 11245.5,
+    "items": [
+      {
+        "name": "Ghee",
+        "raw_alias": "Cow Ghee",
+        "hsn": "0405",
+        "qty": 12,
+        "unit": "ltr",
+        "rate": 630.0,
+        "total": 7560.0
+      },
+      {
+        "name": "Paneer",
+        "raw_alias": "Fresh Paneer",
+        "hsn": "0406",
+        "qty": 10,
+        "unit": "kg",
+        "rate": 315.0,
+        "total": 3150.0
+      }
+    ]
+  },
+  {
+    "file": "pdf_09_godrej_agrovet.pdf",
+    "type": "B2B_VECTOR_PDF",
+    "vendor_name": "Godrej Agrovet Poultry Feed & Meat",
+    "gstin": "33IIIII9999I1Z9",
+    "bill_number": "GOD-3310",
+    "date": "10/09/2026",
+    "subtotal": 11700.0,
+    "grand_total": 12285.0,
+    "items": [
+      {
+        "name": "Chicken",
+        "raw_alias": "Broiler Chicken",
+        "hsn": "0207",
+        "qty": 60,
+        "unit": "kg",
+        "rate": 175.0,
+        "total": 10500.0
+      },
+      {
+        "name": "Egg",
+        "raw_alias": "White Eggs",
+        "hsn": "0407",
+        "qty": 200,
+        "unit": "nos",
+        "rate": 6.0,
+        "total": 1200.0
+      }
+    ]
+  },
+  {
+    "file": "pdf_10_venkateshwara_hatcheries.pdf",
+    "type": "B2B_VECTOR_PDF",
+    "vendor_name": "Venkateshwara Hatcheries Ltd",
+    "gstin": "33JJJJJ0000J1Z0",
+    "bill_number": "VEN-6041",
+    "date": "10/09/2026",
+    "subtotal": 6900.0,
+    "grand_total": 7245.0,
+    "items": [
+      {
+        "name": "Chicken",
+        "raw_alias": "Chicken Breast",
+        "hsn": "0207",
+        "qty": 25,
+        "unit": "kg",
+        "rate": 240.0,
+        "total": 6000.0
+      },
+      {
+        "name": "Egg",
+        "raw_alias": "Eggs Crate",
+        "hsn": "0407",
+        "qty": 150,
+        "unit": "nos",
+        "rate": 6.0,
+        "total": 900.0
+      }
+    ]
+  },
+  {
+    "file": "pdf_11_itc_foods.pdf",
+    "type": "B2B_VECTOR_PDF",
+    "vendor_name": "ITC Foods Consumer Division",
+    "gstin": "33KKKKK1111K1Z1",
+    "bill_number": "ITC-1109",
+    "date": "10/09/2026",
+    "subtotal": 5700.0,
+    "grand_total": 5985.0,
+    "items": [
+      {
+        "name": "Atta",
+        "raw_alias": "Ashirvaad Atta",
+        "hsn": "1101",
+        "qty": 40,
+        "unit": "kg",
+        "rate": 45.0,
+        "total": 1800.0
+      },
+      {
+        "name": "Ghee",
+        "raw_alias": "Desi Ghee",
+        "hsn": "0405",
+        "qty": 6,
+        "unit": "ltr",
+        "rate": 650.0,
+        "total": 3900.0
+      }
+    ]
+  },
+  {
+    "file": "pdf_12_tata_consumer.pdf",
+    "type": "B2B_VECTOR_PDF",
+    "vendor_name": "Tata Consumer Products Wholesale",
+    "gstin": "33LLLLL2222L1Z2",
+    "bill_number": "TAT-7714",
+    "date": "10/09/2026",
+    "subtotal": 10900.0,
+    "grand_total": 11445.0,
+    "items": [
+      {
+        "name": "Tea",
+        "raw_alias": "Special Tea Powder",
+        "hsn": "0902",
+        "qty": 20,
+        "unit": "kg",
+        "rate": 320.0,
+        "total": 6400.0
+      },
+      {
+        "name": "Coffee",
+        "raw_alias": "Filter Coffee",
+        "hsn": "0901",
+        "qty": 10,
+        "unit": "kg",
+        "rate": 450.0,
+        "total": 4500.0
+      }
+    ]
+  },
+  {
+    "file": "pdf_13_everest_spices.pdf",
+    "type": "B2B_VECTOR_PDF",
+    "vendor_name": "Everest Spices & Masala Depot",
+    "gstin": "33MMMMM3333M1Z3",
+    "bill_number": "EVE-5510",
+    "date": "10/09/2026",
+    "subtotal": 8100.0,
+    "grand_total": 8505.0,
+    "items": [
+      {
+        "name": "Turmeric",
+        "raw_alias": "Turmeric Powder",
+        "hsn": "0910",
+        "qty": 10,
+        "unit": "kg",
+        "rate": 180.0,
+        "total": 1800.0
+      },
+      {
+        "name": "Chilli Powder",
+        "raw_alias": "Red Chilli Powder",
+        "hsn": "0904",
+        "qty": 15,
+        "unit": "kg",
+        "rate": 260.0,
+        "total": 3900.0
+      },
+      {
+        "name": "Garam Masala",
+        "raw_alias": "Garam Masala",
+        "hsn": "0910",
+        "qty": 5,
+        "unit": "kg",
+        "rate": 480.0,
+        "total": 2400.0
+      }
+    ]
+  },
+  {
+    "file": "pdf_14_mdh_spices.pdf",
+    "type": "B2B_VECTOR_PDF",
+    "vendor_name": "MDH Masala Wholesale Center",
+    "gstin": "33NNNNN4444N1Z4",
+    "bill_number": "MDH-9923",
+    "date": "10/09/2026",
+    "subtotal": 5820.0,
+    "grand_total": 6111.0,
+    "items": [
+      {
+        "name": "Cumin",
+        "raw_alias": "Cumin Seeds",
+        "hsn": "0909",
+        "qty": 8,
+        "unit": "kg",
+        "rate": 340.0,
+        "total": 2720.0
+      },
+      {
+        "name": "Black Pepper",
+        "raw_alias": "Black Pepper",
+        "hsn": "0904",
+        "qty": 5,
+        "unit": "kg",
+        "rate": 620.0,
+        "total": 3100.0
+      }
+    ]
+  },
+  {
+    "file": "pdf_15_catch_spices.pdf",
+    "type": "B2B_VECTOR_PDF",
+    "vendor_name": "Catch Spices & Seasoning Suppliers",
+    "gstin": "33OOOOO5555O1Z5",
+    "bill_number": "CAT-4431",
+    "date": "10/09/2026",
+    "subtotal": 4700.0,
+    "grand_total": 4935.0,
+    "items": [
+      {
+        "name": "Mustard",
+        "raw_alias": "Mustard Seeds",
+        "hsn": "1207",
+        "qty": 10,
+        "unit": "kg",
+        "rate": 110.0,
+        "total": 1100.0
+      },
+      {
+        "name": "Cardamom",
+        "raw_alias": "Cardamom",
+        "hsn": "0908",
+        "qty": 2,
+        "unit": "kg",
+        "rate": 1800.0,
+        "total": 3600.0
+      }
+    ]
+  },
+  {
+    "file": "pdf_16_cargill_india.pdf",
+    "type": "B2B_VECTOR_PDF",
+    "vendor_name": "Cargill India Oil & Grains",
+    "gstin": "33PPPPP6666P1Z6",
+    "bill_number": "CAR-8822",
+    "date": "10/09/2026",
+    "subtotal": 8160.0,
+    "grand_total": 8568.0,
+    "items": [
+      {
+        "name": "Cooking Oil",
+        "raw_alias": "Refined Sunflower Oil",
+        "hsn": "1512",
+        "qty": 50,
+        "unit": "ltr",
+        "rate": 138.0,
+        "total": 6900.0
+      },
+      {
+        "name": "Maida",
+        "raw_alias": "All Purpose Flour",
+        "hsn": "1101",
+        "qty": 30,
+        "unit": "kg",
+        "rate": 42.0,
+        "total": 1260.0
+      }
+    ]
+  },
+  {
+    "file": "pdf_17_mother_dairy.pdf",
+    "type": "B2B_VECTOR_PDF",
+    "vendor_name": "Mother Dairy Fruit & Vegetable",
+    "gstin": "33QQQQQ7777Q1Z7",
+    "bill_number": "MOT-3101",
+    "date": "10/09/2026",
+    "subtotal": 3800.0,
+    "grand_total": 3990.0,
+    "items": [
+      {
+        "name": "Fresh Milk",
+        "raw_alias": "Cow Milk",
+        "hsn": "0401",
+        "qty": 60,
+        "unit": "ltr",
+        "rate": 46.0,
+        "total": 2760.0
+      },
+      {
+        "name": "Curd",
+        "raw_alias": "Curd",
+        "hsn": "0403",
+        "qty": 20,
+        "unit": "kg",
+        "rate": 52.0,
+        "total": 1040.0
+      }
+    ]
+  },
+  {
+    "file": "pdf_18_nandini_dairy.pdf",
+    "type": "B2B_VECTOR_PDF",
+    "vendor_name": "Nandini Milk Producers Union",
+    "gstin": "33RRRRR8888R1Z8",
+    "bill_number": "NAN-6092",
+    "date": "10/09/2026",
+    "subtotal": 11105.0,
+    "grand_total": 11660.24,
+    "items": [
+      {
+        "name": "Butter",
+        "raw_alias": "Cooking Butter",
+        "hsn": "0405",
+        "qty": 15,
+        "unit": "kg",
+        "rate": 415.0,
+        "total": 6225.0
+      },
+      {
+        "name": "Ghee",
+        "raw_alias": "Desi Cow Ghee",
+        "hsn": "0405",
+        "qty": 8,
+        "unit": "ltr",
+        "rate": 610.0,
+        "total": 4880.0
+      }
+    ]
+  },
+  {
+    "file": "pdf_19_britannia_dairy.pdf",
+    "type": "B2B_VECTOR_PDF",
+    "vendor_name": "Britannia Cheese & Dairy",
+    "gstin": "33SSSSS9999S1Z9",
+    "bill_number": "BRI-2245",
+    "date": "10/09/2026",
+    "subtotal": 8690.0,
+    "grand_total": 9124.5,
+    "items": [
+      {
+        "name": "Cheese",
+        "raw_alias": "Processed Cheese",
+        "hsn": "0406",
+        "qty": 12,
+        "unit": "kg",
+        "rate": 370.0,
+        "total": 4440.0
+      },
+      {
+        "name": "Butter",
+        "raw_alias": "Butter",
+        "hsn": "0405",
+        "qty": 10,
+        "unit": "kg",
+        "rate": 425.0,
+        "total": 4250.0
+      }
+    ]
+  },
+  {
+    "file": "pdf_20_oceanic_prawns.pdf",
+    "type": "B2B_VECTOR_PDF",
+    "vendor_name": "Oceanic Prawns & Fish Harvest",
+    "gstin": "33TTTTT0000T1Z0",
+    "bill_number": "OCE-9911",
+    "date": "10/09/2026",
+    "subtotal": 14800.0,
+    "grand_total": 15540.0,
+    "items": [
+      {
+        "name": "Prawns",
+        "raw_alias": "Prawns",
+        "hsn": "0306",
+        "qty": 15,
+        "unit": "kg",
+        "rate": 520.0,
+        "total": 7800.0
+      },
+      {
+        "name": "Fish",
+        "raw_alias": "Fresh Fish",
+        "hsn": "0302",
+        "qty": 20,
+        "unit": "kg",
+        "rate": 350.0,
+        "total": 7000.0
+      }
+    ]
+  },
+  {
+    "file": "scanned_pdf_21_grain_mills.pdf",
     "type": "SCANNED_PDF",
     "vendor_name": "Sri Krishna Grain Mills",
     "gstin": "33FFFFF6666F1Z6",
@@ -214,7 +673,7 @@
     ]
   },
   {
-    "file": "scanned_pdf_07_oil_traders.pdf",
+    "file": "scanned_pdf_22_oil_traders.pdf",
     "type": "SCANNED_PDF",
     "vendor_name": "Kaveri Edible Oil Traders",
     "gstin": "33GGGGG7777G1Z7",
@@ -242,7 +701,7 @@
     ]
   },
   {
-    "file": "scanned_pdf_08_bakery_supplies.pdf",
+    "file": "scanned_pdf_23_bakery_supplies.pdf",
     "type": "SCANNED_PDF",
     "vendor_name": "Universal Bakery Supplies",
     "gstin": "33HHHHH8888H1Z8",
@@ -270,7 +729,7 @@
     ]
   },
   {
-    "file": "scanned_pdf_09_packaging_depot.pdf",
+    "file": "scanned_pdf_24_packaging_depot.pdf",
     "type": "SCANNED_PDF",
     "vendor_name": "Classic Food Depot & Stores",
     "gstin": "33IIIII9999I1Z9",
@@ -298,7 +757,7 @@
     ]
   },
   {
-    "file": "scanned_pdf_10_fresh_beverages.pdf",
+    "file": "scanned_pdf_25_fresh_beverages.pdf",
     "type": "SCANNED_PDF",
     "vendor_name": "Southern Beverage Traders",
     "gstin": "33JJJJJ0000J1Z0",
@@ -326,7 +785,279 @@
     ]
   },
   {
-    "file": "thermal_11_hot_chill.png",
+    "file": "scanned_pdf_26_pulses_merchant.pdf",
+    "type": "SCANNED_PDF",
+    "vendor_name": "Sri Lakshmi Pulses Merchants",
+    "gstin": "33KKKKK1212K1Z2",
+    "bill_number": "SLP-114",
+    "date": "10-09-2026",
+    "subtotal": 6225.0,
+    "grand_total": 6536.24,
+    "items": [
+      {
+        "name": "Toor Dal",
+        "raw_alias": "Sambar Paruppu",
+        "qty": 25,
+        "unit": "kg",
+        "rate": 145.0,
+        "total": 3625.0
+      },
+      {
+        "name": "Urad Dal",
+        "raw_alias": "Black Gram",
+        "qty": 20,
+        "unit": "kg",
+        "rate": 130.0,
+        "total": 2600.0
+      }
+    ]
+  },
+  {
+    "file": "scanned_pdf_27_flour_corporation.pdf",
+    "type": "SCANNED_PDF",
+    "vendor_name": "Annapurna Flour Corporation",
+    "gstin": "33LLLLL3434L1Z3",
+    "bill_number": "AFC-980",
+    "date": "10-09-2026",
+    "subtotal": 2190.0,
+    "grand_total": 2299.5,
+    "items": [
+      {
+        "name": "Atta",
+        "raw_alias": "Chakki Atta",
+        "qty": 35,
+        "unit": "kg",
+        "rate": 42.0,
+        "total": 1470.0
+      },
+      {
+        "name": "Rava",
+        "raw_alias": "Sooji",
+        "qty": 15,
+        "unit": "kg",
+        "rate": 48.0,
+        "total": 720.0
+      }
+    ]
+  },
+  {
+    "file": "scanned_pdf_28_spice_grinders.pdf",
+    "type": "SCANNED_PDF",
+    "vendor_name": "Malabar Spice Grinders",
+    "gstin": "33MMMMM5656M1Z4",
+    "bill_number": "MSG-412",
+    "date": "10-09-2026",
+    "subtotal": 5590.0,
+    "grand_total": 5869.5,
+    "items": [
+      {
+        "name": "Black Pepper",
+        "raw_alias": "Milagu",
+        "qty": 6,
+        "unit": "kg",
+        "rate": 640.0,
+        "total": 3840.0
+      },
+      {
+        "name": "Turmeric",
+        "raw_alias": "Haldi",
+        "qty": 10,
+        "unit": "kg",
+        "rate": 175.0,
+        "total": 1750.0
+      }
+    ]
+  },
+  {
+    "file": "scanned_pdf_29_egg_wholesale.pdf",
+    "type": "SCANNED_PDF",
+    "vendor_name": "Namakkal Egg Wholesale Center",
+    "gstin": "33NNNNN7878N1Z5",
+    "bill_number": "NEW-304",
+    "date": "10-09-2026",
+    "subtotal": 1740.0,
+    "grand_total": 1827.0,
+    "items": [
+      {
+        "name": "Egg",
+        "raw_alias": "Eggs Crate",
+        "qty": 300,
+        "unit": "nos",
+        "rate": 5.8,
+        "total": 1740.0
+      }
+    ]
+  },
+  {
+    "file": "scanned_pdf_30_ghee_refinery.pdf",
+    "type": "SCANNED_PDF",
+    "vendor_name": "Santhosh Desi Ghee Refinery",
+    "gstin": "33OOOOO9090O1Z6",
+    "bill_number": "SDG-619",
+    "date": "10-09-2026",
+    "subtotal": 9730.0,
+    "grand_total": 10216.5,
+    "items": [
+      {
+        "name": "Ghee",
+        "raw_alias": "Desi Cow Ghee",
+        "qty": 10,
+        "unit": "ltr",
+        "rate": 645.0,
+        "total": 6450.0
+      },
+      {
+        "name": "Butter",
+        "raw_alias": "Cooking Butter",
+        "qty": 8,
+        "unit": "kg",
+        "rate": 410.0,
+        "total": 3280.0
+      }
+    ]
+  },
+  {
+    "file": "scanned_pdf_31_cold_storage.pdf",
+    "type": "SCANNED_PDF",
+    "vendor_name": "Apex Cold Storage & Meat House",
+    "gstin": "33PPPPP1313P1Z7",
+    "bill_number": "ACS-805",
+    "date": "10-09-2026",
+    "subtotal": 17445.0,
+    "grand_total": 18317.24,
+    "items": [
+      {
+        "name": "Chicken",
+        "raw_alias": "Curry Cut Chicken",
+        "qty": 45,
+        "unit": "kg",
+        "rate": 185.0,
+        "total": 8325.0
+      },
+      {
+        "name": "Mutton",
+        "raw_alias": "Goat Meat",
+        "qty": 12,
+        "unit": "kg",
+        "rate": 760.0,
+        "total": 9120.0
+      }
+    ]
+  },
+  {
+    "file": "scanned_pdf_32_seafood_dock.pdf",
+    "type": "SCANNED_PDF",
+    "vendor_name": "Kasimedu Marine Seafood Dock",
+    "gstin": "33QQQQQ2424Q1Z8",
+    "bill_number": "KMS-720",
+    "date": "10-09-2026",
+    "subtotal": 11840.0,
+    "grand_total": 12432.0,
+    "items": [
+      {
+        "name": "Fish",
+        "raw_alias": "Fresh Fish",
+        "qty": 20,
+        "unit": "kg",
+        "rate": 380.0,
+        "total": 7600.0
+      },
+      {
+        "name": "Prawns",
+        "raw_alias": "Iraal",
+        "qty": 8,
+        "unit": "kg",
+        "rate": 530.0,
+        "total": 4240.0
+      }
+    ]
+  },
+  {
+    "file": "scanned_pdf_33_dal_depot.pdf",
+    "type": "SCANNED_PDF",
+    "vendor_name": "Madhav Dal & Grain Depot",
+    "gstin": "33RRRRR3535R1Z9",
+    "bill_number": "MDD-511",
+    "date": "10-09-2026",
+    "subtotal": 4600.0,
+    "grand_total": 4830.0,
+    "items": [
+      {
+        "name": "Moong Dal",
+        "raw_alias": "Paasi Paruppu",
+        "qty": 20,
+        "unit": "kg",
+        "rate": 125.0,
+        "total": 2500.0
+      },
+      {
+        "name": "Toor Dal",
+        "raw_alias": "Tuvar Dal",
+        "qty": 15,
+        "unit": "kg",
+        "rate": 140.0,
+        "total": 2100.0
+      }
+    ]
+  },
+  {
+    "file": "scanned_pdf_34_dairy_express.pdf",
+    "type": "SCANNED_PDF",
+    "vendor_name": "Gokul Dairy Express Products",
+    "gstin": "33SSSSS4646S1Z0",
+    "bill_number": "GDE-908",
+    "date": "10-09-2026",
+    "subtotal": 3730.0,
+    "grand_total": 3916.5,
+    "items": [
+      {
+        "name": "Curd",
+        "raw_alias": "Dahi",
+        "qty": 25,
+        "unit": "kg",
+        "rate": 50.0,
+        "total": 1250.0
+      },
+      {
+        "name": "Paneer",
+        "raw_alias": "Malai Paneer Block",
+        "qty": 8,
+        "unit": "kg",
+        "rate": 310.0,
+        "total": 2480.0
+      }
+    ]
+  },
+  {
+    "file": "scanned_pdf_35_coffee_roasters.pdf",
+    "type": "SCANNED_PDF",
+    "vendor_name": "Kumbakonam Coffee Roasters",
+    "gstin": "33TTTTT5757T1Z1",
+    "bill_number": "KCR-219",
+    "date": "10-09-2026",
+    "subtotal": 7980.0,
+    "grand_total": 8379.0,
+    "items": [
+      {
+        "name": "Coffee",
+        "raw_alias": "Filter Coffee",
+        "qty": 12,
+        "unit": "kg",
+        "rate": 440.0,
+        "total": 5280.0
+      },
+      {
+        "name": "Tea",
+        "raw_alias": "Tea Powder",
+        "qty": 10,
+        "unit": "kg",
+        "rate": 270.0,
+        "total": 2700.0
+      }
+    ]
+  },
+  {
+    "file": "thermal_36_hot_chill.png",
     "type": "THERMAL_RECEIPT",
     "vendor_name": "Hot & Chill Resto",
     "gstin": "33AAAAA0000A1Z5",
@@ -366,7 +1097,7 @@
     ]
   },
   {
-    "file": "thermal_12_saravana_bhavan.png",
+    "file": "thermal_37_saravana_bhavan.png",
     "type": "THERMAL_RECEIPT",
     "vendor_name": "Saravana Bhavan Classic",
     "gstin": "33AAAAA1234A1Z1",
@@ -399,7 +1130,7 @@
     ]
   },
   {
-    "file": "thermal_13_chai_point.png",
+    "file": "thermal_38_chai_point.png",
     "type": "THERMAL_RECEIPT",
     "vendor_name": "Chai Point Express",
     "gstin": "33BBBBB5678B1Z2",
@@ -432,7 +1163,7 @@
     ]
   },
   {
-    "file": "thermal_14_pizza_corner.png",
+    "file": "thermal_39_pizza_corner.png",
     "type": "THERMAL_RECEIPT",
     "vendor_name": "Pizza & Pasta Corner",
     "gstin": "33CCCCC9012C1Z3",
@@ -458,7 +1189,7 @@
     ]
   },
   {
-    "file": "thermal_15_burger_hub.png",
+    "file": "thermal_40_burger_hub.png",
     "type": "THERMAL_RECEIPT",
     "vendor_name": "Burger Hub Fast Foods",
     "gstin": "33DDDDD3456D1Z4",
@@ -484,7 +1215,285 @@
     ]
   },
   {
-    "file": "rough_16_saravana_tea.png",
+    "file": "thermal_41_annalakshmi_veg.png",
+    "type": "THERMAL_RECEIPT",
+    "vendor_name": "Annalakshmi Veg Restaurant",
+    "gstin": "33EEEEE1122E1Z5",
+    "bill_number": "ALV-509",
+    "date": "10/09/2026",
+    "subtotal": 250.0,
+    "grand_total": 262.0,
+    "items": [
+      {
+        "name": "Dosa",
+        "raw_alias": "Masala Dosa",
+        "qty": 2,
+        "unit": "nos",
+        "rate": 70.0,
+        "total": 140.0
+      },
+      {
+        "name": "Idli",
+        "qty": 3,
+        "unit": "nos",
+        "rate": 20.0,
+        "total": 60.0
+      },
+      {
+        "name": "Coffee",
+        "qty": 2,
+        "unit": "nos",
+        "rate": 25.0,
+        "total": 50.0
+      }
+    ]
+  },
+  {
+    "file": "thermal_42_thalappakatti_biryani.png",
+    "type": "THERMAL_RECEIPT",
+    "vendor_name": "Thalappakatti Biryani Hotel",
+    "gstin": "33FFFFF2233F1Z6",
+    "bill_number": "DGT-884",
+    "date": "10/09/2026",
+    "subtotal": 1080.0,
+    "grand_total": 1134.0,
+    "items": [
+      {
+        "name": "Special Chicken Biryani",
+        "qty": 3,
+        "unit": "nos",
+        "rate": 280.0,
+        "total": 840.0
+      },
+      {
+        "name": "Chicken 65",
+        "qty": 1,
+        "unit": "nos",
+        "rate": 240.0,
+        "total": 240.0
+      }
+    ]
+  },
+  {
+    "file": "thermal_43_junior_kuppanna.png",
+    "type": "THERMAL_RECEIPT",
+    "vendor_name": "Junior Kuppanna Non Veg",
+    "gstin": "33GGGGG3344G1Z7",
+    "bill_number": "JKN-402",
+    "date": "10/09/2026",
+    "subtotal": 470.0,
+    "grand_total": 494.0,
+    "items": [
+      {
+        "name": "Parotta",
+        "qty": 4,
+        "unit": "nos",
+        "rate": 30.0,
+        "total": 120.0
+      },
+      {
+        "name": "Mutton",
+        "raw_alias": "Aatukari",
+        "qty": 1,
+        "unit": "nos",
+        "rate": 350.0,
+        "total": 350.0
+      }
+    ]
+  },
+  {
+    "file": "thermal_44_madras_coffee_house.png",
+    "type": "THERMAL_RECEIPT",
+    "vendor_name": "Madras Coffee House Cafe",
+    "gstin": "33HHHHH4455H1Z8",
+    "bill_number": "MCH-911",
+    "date": "10/09/2026",
+    "subtotal": 130.0,
+    "grand_total": 136.0,
+    "items": [
+      {
+        "name": "Coffee",
+        "raw_alias": "Filter Coffee",
+        "qty": 3,
+        "unit": "nos",
+        "rate": 30.0,
+        "total": 90.0
+      },
+      {
+        "name": "Vada",
+        "qty": 2,
+        "unit": "nos",
+        "rate": 20.0,
+        "total": 40.0
+      }
+    ]
+  },
+  {
+    "file": "thermal_45_sangeetha_veg.png",
+    "type": "THERMAL_RECEIPT",
+    "vendor_name": "Sangeetha Veg Gourmet",
+    "gstin": "33IIIII5566I1Z9",
+    "bill_number": "SAN-301",
+    "date": "10/09/2026",
+    "subtotal": 280.0,
+    "grand_total": 294.0,
+    "items": [
+      {
+        "name": "Chappathi",
+        "qty": 2,
+        "unit": "nos",
+        "rate": 45.0,
+        "total": 90.0
+      },
+      {
+        "name": "Paneer Tikka",
+        "qty": 1,
+        "unit": "nos",
+        "rate": 190.0,
+        "total": 190.0
+      }
+    ]
+  },
+  {
+    "file": "thermal_46_cascade_chinese.png",
+    "type": "THERMAL_RECEIPT",
+    "vendor_name": "Cascade Oriental Resto",
+    "gstin": "33JJJJJ6677J1Z0",
+    "bill_number": "CAS-812",
+    "date": "10/09/2026",
+    "subtotal": 300.0,
+    "grand_total": 315.0,
+    "items": [
+      {
+        "name": "Chicken 65",
+        "raw_alias": "Chilli Chicken",
+        "qty": 1,
+        "unit": "nos",
+        "rate": 250.0,
+        "total": 250.0
+      },
+      {
+        "name": "Mineral Water",
+        "qty": 2,
+        "unit": "nos",
+        "rate": 25.0,
+        "total": 50.0
+      }
+    ]
+  },
+  {
+    "file": "thermal_47_copper_chimney.png",
+    "type": "THERMAL_RECEIPT",
+    "vendor_name": "Copper Chimney North Indian",
+    "gstin": "33KKKKK7788K1Z1",
+    "bill_number": "CCN-420",
+    "date": "10/09/2026",
+    "subtotal": 670.0,
+    "grand_total": 704.0,
+    "items": [
+      {
+        "name": "Butter Naan",
+        "qty": 5,
+        "unit": "nos",
+        "rate": 50.0,
+        "total": 250.0
+      },
+      {
+        "name": "Paneer Tikka",
+        "qty": 2,
+        "unit": "nos",
+        "rate": 210.0,
+        "total": 420.0
+      }
+    ]
+  },
+  {
+    "file": "thermal_48_creambell_parlor.png",
+    "type": "THERMAL_RECEIPT",
+    "vendor_name": "Cream & Fudge Ice Cream Parlor",
+    "gstin": "33LLLLL8899L1Z2",
+    "bill_number": "CFI-711",
+    "date": "10/09/2026",
+    "subtotal": 160.0,
+    "grand_total": 168.0,
+    "items": [
+      {
+        "name": "Mineral Water",
+        "qty": 3,
+        "unit": "nos",
+        "rate": 20.0,
+        "total": 60.0
+      },
+      {
+        "name": "Fresh Milk",
+        "qty": 2,
+        "unit": "nos",
+        "rate": 50.0,
+        "total": 100.0
+      }
+    ]
+  },
+  {
+    "file": "thermal_49_buhari_hotel.png",
+    "type": "THERMAL_RECEIPT",
+    "vendor_name": "Buhari Hotel Mount Road",
+    "gstin": "33MMMMM9900M1Z3",
+    "bill_number": "BUH-650",
+    "date": "10/09/2026",
+    "subtotal": 960.0,
+    "grand_total": 1008.0,
+    "items": [
+      {
+        "name": "Special Chicken Biryani",
+        "qty": 2,
+        "unit": "nos",
+        "rate": 270.0,
+        "total": 540.0
+      },
+      {
+        "name": "Chicken 65",
+        "qty": 2,
+        "unit": "nos",
+        "rate": 210.0,
+        "total": 420.0
+      }
+    ]
+  },
+  {
+    "file": "thermal_50_barbeque_nation.png",
+    "type": "THERMAL_RECEIPT",
+    "vendor_name": "Barbeque Feast Restaurant",
+    "gstin": "33NNNNN0011N1Z4",
+    "bill_number": "BBQ-104",
+    "date": "10/09/2026",
+    "subtotal": 930.0,
+    "grand_total": 976.0,
+    "items": [
+      {
+        "name": "Chicken 65",
+        "qty": 2,
+        "unit": "nos",
+        "rate": 230.0,
+        "total": 460.0
+      },
+      {
+        "name": "Paneer Tikka",
+        "qty": 2,
+        "unit": "nos",
+        "rate": 210.0,
+        "total": 420.0
+      },
+      {
+        "name": "Mineral Water",
+        "qty": 2,
+        "unit": "nos",
+        "rate": 25.0,
+        "total": 50.0
+      }
+    ]
+  },
+  {
+    "file": "rough_51_saravana_tea.png",
     "type": "ROADSIDE_ROUGH_PAPER",
     "vendor_name": "Saravana Tea Stall & Dhaba",
     "gstin": "",
@@ -531,7 +1540,7 @@
     ]
   },
   {
-    "file": "rough_17_bhai_biryani.png",
+    "file": "rough_52_bhai_biryani.png",
     "type": "ROADSIDE_ROUGH_PAPER",
     "vendor_name": "Bhai Fast Food & Biryani",
     "gstin": "",
@@ -557,7 +1566,7 @@
     ]
   },
   {
-    "file": "rough_18_punjab_dhaba.png",
+    "file": "rough_53_punjab_dhaba.png",
     "type": "ROADSIDE_ROUGH_PAPER",
     "vendor_name": "Sher-e-Punjab Highway Dhaba",
     "gstin": "",
@@ -590,7 +1599,7 @@
     ]
   },
   {
-    "file": "rough_19_murugan_tiffin.png",
+    "file": "rough_54_murugan_tiffin.png",
     "type": "ROADSIDE_ROUGH_PAPER",
     "vendor_name": "Murugan Morning Tiffin Center",
     "gstin": "",
@@ -623,7 +1632,7 @@
     ]
   },
   {
-    "file": "rough_20_madurai_kari_stall.png",
+    "file": "rough_55_madurai_kari_stall.png",
     "type": "ROADSIDE_ROUGH_PAPER",
     "vendor_name": "Madurai Kari Virundhu Stall",
     "gstin": "",
@@ -650,7 +1659,281 @@
     ]
   },
   {
-    "file": "mandi_21_sri_murugan.png",
+    "file": "rough_56_annachi_tea_stall.png",
+    "type": "ROADSIDE_ROUGH_PAPER",
+    "vendor_name": "Annachi Tea & Snack Stall",
+    "gstin": "",
+    "bill_number": "",
+    "date": "10-09-2026",
+    "subtotal": 108.0,
+    "grand_total": 108.0,
+    "items": [
+      {
+        "name": "Tea",
+        "qty": 5,
+        "unit": "nos",
+        "rate": 12.0,
+        "total": 60.0
+      },
+      {
+        "name": "Bonda",
+        "qty": 4,
+        "unit": "nos",
+        "rate": 12.0,
+        "total": 48.0
+      }
+    ]
+  },
+  {
+    "file": "rough_57_highway_dost_dhaba.png",
+    "type": "ROADSIDE_ROUGH_PAPER",
+    "vendor_name": "Highway Dost Dhaba",
+    "gstin": "",
+    "bill_number": "",
+    "date": "10-09-2026",
+    "subtotal": 170.0,
+    "grand_total": 170.0,
+    "items": [
+      {
+        "name": "Butter Naan",
+        "qty": 4,
+        "unit": "nos",
+        "rate": 35.0,
+        "total": 140.0
+      },
+      {
+        "name": "Tea",
+        "qty": 2,
+        "unit": "nos",
+        "rate": 15.0,
+        "total": 30.0
+      }
+    ]
+  },
+  {
+    "file": "rough_58_salem_parotta_center.png",
+    "type": "ROADSIDE_ROUGH_PAPER",
+    "vendor_name": "Salem Bun Parotta Stall",
+    "gstin": "",
+    "bill_number": "",
+    "date": "10-09-2026",
+    "subtotal": 240.0,
+    "grand_total": 240.0,
+    "items": [
+      {
+        "name": "Parotta",
+        "qty": 6,
+        "unit": "nos",
+        "rate": 20.0,
+        "total": 120.0
+      },
+      {
+        "name": "Chicken 65",
+        "qty": 1,
+        "unit": "nos",
+        "rate": 120.0,
+        "total": 120.0
+      }
+    ]
+  },
+  {
+    "file": "rough_59_nellai_tiffin_home.png",
+    "type": "ROADSIDE_ROUGH_PAPER",
+    "vendor_name": "Nellai Tiffin Mess",
+    "gstin": "",
+    "bill_number": "",
+    "date": "10-09-2026",
+    "subtotal": 120.0,
+    "grand_total": 120.0,
+    "items": [
+      {
+        "name": "Idli",
+        "qty": 6,
+        "unit": "nos",
+        "rate": 10.0,
+        "total": 60.0
+      },
+      {
+        "name": "Vada",
+        "qty": 3,
+        "unit": "nos",
+        "rate": 12.0,
+        "total": 36.0
+      },
+      {
+        "name": "Tea",
+        "qty": 2,
+        "unit": "nos",
+        "rate": 12.0,
+        "total": 24.0
+      }
+    ]
+  },
+  {
+    "file": "rough_60_kerala_fast_food.png",
+    "type": "ROADSIDE_ROUGH_PAPER",
+    "vendor_name": "Malabar Fast Food Corner",
+    "gstin": "",
+    "bill_number": "",
+    "date": "10-09-2026",
+    "subtotal": 145.0,
+    "grand_total": 145.0,
+    "items": [
+      {
+        "name": "Parotta",
+        "qty": 5,
+        "unit": "nos",
+        "rate": 20.0,
+        "total": 100.0
+      },
+      {
+        "name": "Tea",
+        "qty": 3,
+        "unit": "nos",
+        "rate": 15.0,
+        "total": 45.0
+      }
+    ]
+  },
+  {
+    "file": "rough_61_ayyappa_juice_stall.png",
+    "type": "ROADSIDE_ROUGH_PAPER",
+    "vendor_name": "Ayyappa Fresh Juice & Soda Stall",
+    "gstin": "",
+    "bill_number": "",
+    "date": "10-09-2026",
+    "subtotal": 110.0,
+    "grand_total": 110.0,
+    "items": [
+      {
+        "name": "Mineral Water",
+        "qty": 4,
+        "unit": "nos",
+        "rate": 20.0,
+        "total": 80.0
+      },
+      {
+        "name": "Tea",
+        "qty": 2,
+        "unit": "nos",
+        "rate": 15.0,
+        "total": 30.0
+      }
+    ]
+  },
+  {
+    "file": "rough_62_tirunelveli_halwa_tea.png",
+    "type": "ROADSIDE_ROUGH_PAPER",
+    "vendor_name": "Tirunelveli Halwa & Tea Stall",
+    "gstin": "",
+    "bill_number": "",
+    "date": "10-09-2026",
+    "subtotal": 78.0,
+    "grand_total": 78.0,
+    "items": [
+      {
+        "name": "Tea",
+        "qty": 4,
+        "unit": "nos",
+        "rate": 12.0,
+        "total": 48.0
+      },
+      {
+        "name": "Vada",
+        "qty": 2,
+        "unit": "nos",
+        "rate": 15.0,
+        "total": 30.0
+      }
+    ]
+  },
+  {
+    "file": "rough_63_velan_coffee_bar.png",
+    "type": "ROADSIDE_ROUGH_PAPER",
+    "vendor_name": "Velan Coffee & Tiffin Bar",
+    "gstin": "",
+    "bill_number": "",
+    "date": "10-09-2026",
+    "subtotal": 110.0,
+    "grand_total": 110.0,
+    "items": [
+      {
+        "name": "Coffee",
+        "qty": 4,
+        "unit": "nos",
+        "rate": 20.0,
+        "total": 80.0
+      },
+      {
+        "name": "Bonda",
+        "qty": 2,
+        "unit": "nos",
+        "rate": 15.0,
+        "total": 30.0
+      }
+    ]
+  },
+  {
+    "file": "rough_64_sri_ram_dhaba.png",
+    "type": "ROADSIDE_ROUGH_PAPER",
+    "vendor_name": "Sri Ram Highway Family Dhaba",
+    "gstin": "",
+    "bill_number": "",
+    "date": "10-09-2026",
+    "subtotal": 290.0,
+    "grand_total": 290.0,
+    "items": [
+      {
+        "name": "Chappathi",
+        "qty": 4,
+        "unit": "nos",
+        "rate": 25.0,
+        "total": 100.0
+      },
+      {
+        "name": "Paneer Tikka",
+        "qty": 1,
+        "unit": "nos",
+        "rate": 160.0,
+        "total": 160.0
+      },
+      {
+        "name": "Tea",
+        "qty": 2,
+        "unit": "nos",
+        "rate": 15.0,
+        "total": 30.0
+      }
+    ]
+  },
+  {
+    "file": "rough_65_chennai_night_stall.png",
+    "type": "ROADSIDE_ROUGH_PAPER",
+    "vendor_name": "Chennai Night Tiffin Cart",
+    "gstin": "",
+    "bill_number": "",
+    "date": "10-09-2026",
+    "subtotal": 190.0,
+    "grand_total": 190.0,
+    "items": [
+      {
+        "name": "Parotta",
+        "qty": 4,
+        "unit": "nos",
+        "rate": 20.0,
+        "total": 80.0
+      },
+      {
+        "name": "Chicken 65",
+        "qty": 1,
+        "unit": "nos",
+        "rate": 110.0,
+        "total": 110.0
+      }
+    ]
+  },
+  {
+    "file": "mandi_66_sri_murugan.png",
     "type": "MANDI_CARBON_SLIP",
     "vendor_name": "Sri Murugan Vegetable & Provision Mandi",
     "gstin": "33BBBBB1111B1Z2",
@@ -711,7 +1994,7 @@
     ]
   },
   {
-    "file": "mandi_22_kmb_vegetables.png",
+    "file": "mandi_67_kmb_vegetables.png",
     "type": "MANDI_CARBON_SLIP",
     "vendor_name": "KMB Green Vegetable Wholesale Mandi",
     "gstin": "33CCCCC4444C1Z1",
@@ -756,7 +2039,7 @@
     ]
   },
   {
-    "file": "mandi_23_royal_fruit_agency.png",
+    "file": "mandi_68_royal_fruit_agency.png",
     "type": "MANDI_CARBON_SLIP",
     "vendor_name": "Royal Fruit & Produce Agency",
     "gstin": "33DDDDD7777D1Z9",
@@ -793,7 +2076,7 @@
     ]
   },
   {
-    "file": "mandi_24_chettinad_mandi.png",
+    "file": "mandi_69_chettinad_mandi.png",
     "type": "MANDI_CARBON_SLIP",
     "vendor_name": "Chettinad Provision & Grain Mandi",
     "gstin": "33EEEEE8888E1Z8",
@@ -830,7 +2113,7 @@
     ]
   },
   {
-    "file": "mandi_25_uzhavar_sandhai.png",
+    "file": "mandi_70_uzhavar_sandhai.png",
     "type": "MANDI_CARBON_SLIP",
     "vendor_name": "Uzhavar Sandhai Direct Farm Mandi",
     "gstin": "33FFFFF9999F1Z7",
@@ -871,6 +2154,336 @@
         "unit": "bdl",
         "rate": 10.0,
         "total": 80.0
+      }
+    ]
+  },
+  {
+    "file": "mandi_71_madurai_mattuthavani.png",
+    "type": "MANDI_CARBON_SLIP",
+    "vendor_name": "Madurai Mattuthavani Veg Market",
+    "gstin": "33GGGGG1010G1Z1",
+    "bill_number": "MTM-305",
+    "date": "10/09/2026",
+    "subtotal": 2145.0,
+    "grand_total": 2205.0,
+    "mandi_cess_or_transport": 60.0,
+    "items": [
+      {
+        "name": "Tomato",
+        "raw_alias": "Nattu Thakkali",
+        "qty": 30,
+        "unit": "kg",
+        "rate": 29.0,
+        "total": 870.0
+      },
+      {
+        "name": "Carrot",
+        "raw_alias": "Fresh Carrot",
+        "qty": 15,
+        "unit": "kg",
+        "rate": 45.0,
+        "total": 675.0
+      },
+      {
+        "name": "Beans",
+        "raw_alias": "Green Beans",
+        "qty": 10,
+        "unit": "kg",
+        "rate": 60.0,
+        "total": 600.0
+      }
+    ]
+  },
+  {
+    "file": "mandi_72_trichy_gandhi_market.png",
+    "type": "MANDI_CARBON_SLIP",
+    "vendor_name": "Trichy Gandhi Market Wholesale",
+    "gstin": "33HHHHH2121H1Z2",
+    "bill_number": "TGM-892",
+    "date": "10/09/2026",
+    "subtotal": 1700.0,
+    "grand_total": 1765.0,
+    "mandi_cess_or_transport": 65.0,
+    "items": [
+      {
+        "name": "Cabbage",
+        "raw_alias": "Muttaikose",
+        "qty": 25,
+        "unit": "kg",
+        "rate": 24.0,
+        "total": 600.0
+      },
+      {
+        "name": "Cauliflower",
+        "raw_alias": "Gobi",
+        "qty": 12,
+        "unit": "nos",
+        "rate": 35.0,
+        "total": 420.0
+      },
+      {
+        "name": "Potato",
+        "raw_alias": "Urulai",
+        "qty": 20,
+        "unit": "kg",
+        "rate": 34.0,
+        "total": 680.0
+      }
+    ]
+  },
+  {
+    "file": "mandi_73_coimbatore_thyagi_market.png",
+    "type": "MANDI_CARBON_SLIP",
+    "vendor_name": "Coimbatore Thyagi Kumaran Mandi",
+    "gstin": "33IIIII3232I1Z3",
+    "bill_number": "TKM-441",
+    "date": "10/09/2026",
+    "subtotal": 2370.0,
+    "grand_total": 2440.0,
+    "mandi_cess_or_transport": 70.0,
+    "items": [
+      {
+        "name": "Onion",
+        "raw_alias": "Periya Vengayam",
+        "qty": 35,
+        "unit": "kg",
+        "rate": 42.0,
+        "total": 1470.0
+      },
+      {
+        "name": "Tomato",
+        "raw_alias": "Thakkali",
+        "qty": 20,
+        "unit": "kg",
+        "rate": 30.0,
+        "total": 600.0
+      },
+      {
+        "name": "Green Chilli",
+        "raw_alias": "Pachai Milagai",
+        "qty": 6,
+        "unit": "kg",
+        "rate": 50.0,
+        "total": 300.0
+      }
+    ]
+  },
+  {
+    "file": "mandi_74_salem_shevapet_mandi.png",
+    "type": "MANDI_CARBON_SLIP",
+    "vendor_name": "Salem Shevapet Grain & Spices Mandi",
+    "gstin": "33JJJJJ4343J1Z4",
+    "bill_number": "SSM-902",
+    "date": "10/09/2026",
+    "subtotal": 2380.0,
+    "grand_total": 2430.0,
+    "mandi_cess_or_transport": 50.0,
+    "items": [
+      {
+        "name": "Garlic",
+        "raw_alias": "Poondu",
+        "qty": 10,
+        "unit": "kg",
+        "rate": 150.0,
+        "total": 1500.0
+      },
+      {
+        "name": "Ginger",
+        "raw_alias": "Inji",
+        "qty": 8,
+        "unit": "kg",
+        "rate": 110.0,
+        "total": 880.0
+      }
+    ]
+  },
+  {
+    "file": "mandi_75_ottanchathiram_market.png",
+    "type": "MANDI_CARBON_SLIP",
+    "vendor_name": "Ottanchathiram Vegetable Commission Mandi",
+    "gstin": "33KKKKK5454K1Z5",
+    "bill_number": "OVC-123",
+    "date": "10/09/2026",
+    "subtotal": 3025.0,
+    "grand_total": 3115.0,
+    "mandi_cess_or_transport": 90.0,
+    "items": [
+      {
+        "name": "Tomato",
+        "raw_alias": "N. Thakkali",
+        "qty": 50,
+        "unit": "kg",
+        "rate": 26.0,
+        "total": 1300.0
+      },
+      {
+        "name": "Potato",
+        "raw_alias": "Urulaikilangu",
+        "qty": 30,
+        "unit": "kg",
+        "rate": 30.0,
+        "total": 900.0
+      },
+      {
+        "name": "Beans",
+        "raw_alias": "Beans",
+        "qty": 15,
+        "unit": "kg",
+        "rate": 55.0,
+        "total": 825.0
+      }
+    ]
+  },
+  {
+    "file": "mandi_76_vellore_makkan_mandi.png",
+    "type": "MANDI_CARBON_SLIP",
+    "vendor_name": "Vellore Makkan Vegetable Mandi",
+    "gstin": "33LLLLL6565L1Z6",
+    "bill_number": "VMM-704",
+    "date": "10/09/2026",
+    "subtotal": 820.0,
+    "grand_total": 855.0,
+    "mandi_cess_or_transport": 35.0,
+    "items": [
+      {
+        "name": "Coconut",
+        "raw_alias": "Thengai",
+        "qty": 30,
+        "unit": "nos",
+        "rate": 22.0,
+        "total": 660.0
+      },
+      {
+        "name": "Lemon",
+        "raw_alias": "Elumichai",
+        "qty": 40,
+        "unit": "nos",
+        "rate": 4.0,
+        "total": 160.0
+      }
+    ]
+  },
+  {
+    "file": "mandi_77_tirunelveli_nainar_mandi.png",
+    "type": "MANDI_CARBON_SLIP",
+    "vendor_name": "Tirunelveli Nainar Kulam Mandi",
+    "gstin": "33MMMMM7676M1Z7",
+    "bill_number": "TNK-319",
+    "date": "10/09/2026",
+    "subtotal": 1180.0,
+    "grand_total": 1225.0,
+    "mandi_cess_or_transport": 45.0,
+    "items": [
+      {
+        "name": "Onion",
+        "raw_alias": "Chinna Vengayam",
+        "qty": 18,
+        "unit": "kg",
+        "rate": 60.0,
+        "total": 1080.0
+      },
+      {
+        "name": "Curry Leaves",
+        "raw_alias": "Kariveppilai",
+        "qty": 10,
+        "unit": "bdl",
+        "rate": 10.0,
+        "total": 100.0
+      }
+    ]
+  },
+  {
+    "file": "mandi_78_thanjavur_kamraj_mandi.png",
+    "type": "MANDI_CARBON_SLIP",
+    "vendor_name": "Thanjavur Kamraj Vegetable Mandi",
+    "gstin": "33NNNNN8787N1Z8",
+    "bill_number": "TKM-508",
+    "date": "10/09/2026",
+    "subtotal": 1340.0,
+    "grand_total": 1390.0,
+    "mandi_cess_or_transport": 50.0,
+    "items": [
+      {
+        "name": "Tomato",
+        "raw_alias": "Thakkali",
+        "qty": 25,
+        "unit": "kg",
+        "rate": 28.0,
+        "total": 700.0
+      },
+      {
+        "name": "Potato",
+        "raw_alias": "Aloo",
+        "qty": 20,
+        "unit": "kg",
+        "rate": 32.0,
+        "total": 640.0
+      }
+    ]
+  },
+  {
+    "file": "mandi_79_dindigul_onion_market.png",
+    "type": "MANDI_CARBON_SLIP",
+    "vendor_name": "Dindigul Wholesale Onion Market",
+    "gstin": "33OOOOO9898O1Z9",
+    "bill_number": "DOM-611",
+    "date": "10/09/2026",
+    "subtotal": 3480.0,
+    "grand_total": 3545.0,
+    "mandi_cess_or_transport": 65.0,
+    "items": [
+      {
+        "name": "Onion",
+        "raw_alias": "Shallots",
+        "qty": 40,
+        "unit": "kg",
+        "rate": 55.0,
+        "total": 2200.0
+      },
+      {
+        "name": "Garlic",
+        "raw_alias": "Poondu",
+        "qty": 8,
+        "unit": "kg",
+        "rate": 160.0,
+        "total": 1280.0
+      }
+    ]
+  },
+  {
+    "file": "mandi_80_koyambedu_flower_veg.png",
+    "type": "MANDI_CARBON_SLIP",
+    "vendor_name": "Koyambedu Golden Veg & Leaves Agency",
+    "gstin": "33PPPPP0909P1Z0",
+    "bill_number": "KGV-402",
+    "date": "10/09/2026",
+    "subtotal": 980.0,
+    "grand_total": 1025.0,
+    "mandi_cess_or_transport": 45.0,
+    "items": [
+      {
+        "name": "Mint Leaves",
+        "raw_alias": "Pudhina",
+        "qty": 15,
+        "unit": "bdl",
+        "rate": 12.0,
+        "total": 180.0
+      },
+      {
+        "name": "Coriander Leaves",
+        "raw_alias": "Kothamalli",
+        "qty": 20,
+        "unit": "bdl",
+        "rate": 14.0,
+        "total": 280.0
+      },
+      {
+        "name": "Green Chilli",
+        "raw_alias": "Pachai Milagai",
+        "qty": 10,
+        "unit": "kg",
+        "rate": 52.0,
+        "total": 520.0
       }
     ]
   }
