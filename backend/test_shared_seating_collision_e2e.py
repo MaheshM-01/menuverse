@@ -11,6 +11,7 @@ Automated E2E Test Suite for:
 
 import asyncio
 import secrets
+import uuid
 from datetime import datetime, timezone, timedelta
 import httpx
 import asyncpg
@@ -50,8 +51,10 @@ async def run_shared_seating_e2e():
         print(f"  [OK] Dishes loaded: {dish_1['name']}, {dish_2['name']}, {dish_3['name']}")
 
         # Fetch Table 5 PIN
-        tbl_res = await client.get("/api/v1/admin/tables/5/qr", headers=headers_admin)
-        t5_pin = tbl_res.json()["table_pin"]
+        tbl_res = await client.get("/api/v1/admin/tables/5/live", headers=headers_admin)
+        assert tbl_res.status_code == 200, f"Failed to get table 5 live status: {tbl_res.text}"
+        t5_pin = tbl_res.json().get("current_pin")
+        assert t5_pin, "Table 5 current_pin must be present"
 
         # [STEP 3] 3 Diners Arrive at Table 5: Ramesh, Suresh, Karthik
         print("\n[STEP 3] 3 Unknown Strangers Scan Table 5 QR Code...")
@@ -212,7 +215,7 @@ async def run_shared_seating_e2e():
         await conn.execute(
             "UPDATE orders SET created_at = $1 WHERE id = $2",
             datetime.now(timezone.utc) - timedelta(seconds=65),
-            asyncpg.pgproto.types.UUID(order_3_data["id"])
+            uuid.UUID(order_3_data["id"])
         )
         await conn.close()
 
@@ -226,10 +229,26 @@ async def run_shared_seating_e2e():
 
         # [STEP 10] Independent Split Payment Test (Ramesh pays, others remain active)
         print("\n[STEP 10] Testing Independent Split Payments...")
-        # Ramesh pays for 5-A
+        # Ramesh initiates cash payment
+        init_pay = await client.post(
+            "/api/v1/payments/initiate",
+            json={
+                "order_id": order_1_data["id"],
+                "customer_id": cust_1_id,
+                "payment_method": "CASH",
+                "amount": order_1_data["total_amount"],
+            }
+        )
+        assert init_pay.status_code == 200, f"Initiate payment failed: {init_pay.text}"
+        payment_id = init_pay.json()["id"]
+
+        # Staff verifies cash payment
         pay_res = await client.post(
-            "/api/v1/admin/cash/verify",
-            json={"order_id": order_1_data["id"]},
+            "/api/v1/payments/verify",
+            json={
+                "payment_id": payment_id,
+                "staff_txn_reference": "CASH_COLLECTED_AT_TABLE",
+            },
             headers=headers_admin
         )
         assert pay_res.status_code == 200, f"Ramesh payment failed: {pay_res.text}"

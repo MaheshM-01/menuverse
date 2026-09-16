@@ -18,6 +18,10 @@ import {
   DollarSign,
   ArrowUpRight,
   ShieldCheck,
+  Smartphone,
+  ChevronDown,
+  Upload,
+  Sparkles,
 } from "lucide-react";
 import { inventoryApi } from "../../lib/api";
 import { useAdminStore } from "../../store/admin-store";
@@ -26,6 +30,8 @@ import { InvoiceOcrHitlModal } from "./InvoiceOcrHitlModal";
 export const DailyExpenseLedger: React.FC = () => {
   const { jwt } = useAdminStore();
   const [loading, setLoading] = useState(true);
+  const [hitlInitialMode, setHitlInitialMode] = useState<"upload" | "camera" | "sample">("upload");
+  const [isScanDropdownOpen, setIsScanDropdownOpen] = useState(false);
   const [margins, setMargins] = useState<{
     date: string;
     today_revenue: number;
@@ -125,26 +131,186 @@ export const DailyExpenseLedger: React.FC = () => {
             <span>Refresh</span>
           </button>
 
+          {/* Phone Scan Action Button */}
           <button
-            onClick={() => setIsHitlModalOpen(true)}
+            onClick={() => {
+              setHitlInitialMode("camera");
+              setIsHitlModalOpen(true);
+            }}
             style={{
-              padding: "0.65rem 1.25rem",
+              padding: "0.6rem 0.95rem",
               borderRadius: "10px",
-              border: "none",
-              background: "linear-gradient(135deg, #B8962E, #967822)",
-              color: "#FFFFFF",
+              border: "1px solid rgba(34, 197, 94, 0.3)",
+              background: "rgba(34, 197, 94, 0.12)",
+              color: "#22C55E",
               cursor: "pointer",
               display: "flex",
               alignItems: "center",
-              gap: "0.5rem",
-              fontSize: "0.82rem",
-              fontWeight: 800,
-              boxShadow: "0 4px 16px rgba(184, 150, 46, 0.35)",
+              gap: "0.4rem",
+              fontSize: "0.78rem",
+              fontWeight: 700,
+              boxShadow: "0 2px 8px rgba(34, 197, 94, 0.15)",
             }}
           >
-            <Camera size={16} />
-            <span>📷 Scan Mandi Invoice (0-Cost OCR)</span>
+            <Smartphone size={15} />
+            <span>📱 Phone Scan</span>
           </button>
+
+          {/* Main Scan Button with Dropdown Box */}
+          <div style={{ position: "relative" }}>
+            <div style={{ display: "flex", borderRadius: "10px", overflow: "hidden", boxShadow: "0 4px 16px rgba(184, 150, 46, 0.35)" }}>
+              <button
+                onClick={() => {
+                  setHitlInitialMode("upload");
+                  setIsHitlModalOpen(true);
+                }}
+                style={{
+                  padding: "0.65rem 1rem",
+                  border: "none",
+                  background: "linear-gradient(135deg, #B8962E, #967822)",
+                  color: "#FFFFFF",
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "0.5rem",
+                  fontSize: "0.82rem",
+                  fontWeight: 800,
+                }}
+              >
+                <Camera size={16} />
+                <span>📷 Scan Mandi Invoice</span>
+              </button>
+
+              <button
+                onClick={() => setIsScanDropdownOpen(!isScanDropdownOpen)}
+                style={{
+                  padding: "0.65rem 0.6rem",
+                  border: "none",
+                  borderLeft: "1px solid rgba(255,255,255,0.2)",
+                  background: "linear-gradient(135deg, #A88626, #88681A)",
+                  color: "#FFFFFF",
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+                title="More Scan & Upload Options"
+              >
+                <ChevronDown size={15} />
+              </button>
+            </div>
+
+            {/* Dropdown Box Menu */}
+            {isScanDropdownOpen && (
+              <div
+                style={{
+                  position: "absolute",
+                  top: "calc(100% + 6px)",
+                  right: 0,
+                  width: "240px",
+                  background: "#FFFFFF",
+                  borderRadius: "12px",
+                  border: "1px solid #EDE8DD",
+                  boxShadow: "0 10px 30px rgba(0,0,0,0.15)",
+                  padding: "6px",
+                  zIndex: 100,
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "2px",
+                }}
+              >
+                <button
+                  onClick={() => {
+                    setIsScanDropdownOpen(false);
+                    setHitlInitialMode("camera");
+                    setIsHitlModalOpen(true);
+                  }}
+                  style={{
+                    padding: "0.6rem 0.75rem",
+                    borderRadius: "8px",
+                    border: "none",
+                    background: "transparent",
+                    color: "#1A1A1A",
+                    fontSize: "0.78rem",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "0.6rem",
+                    textAlign: "left",
+                  }}
+                  onMouseEnter={(e) => (e.currentTarget.style.background = "#FAF8F5")}
+                  onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+                >
+                  <Smartphone size={15} color="#16A34A" />
+                  <div>
+                    <div>Snap via Phone Camera</div>
+                    <div style={{ fontSize: "0.65rem", color: "#6B6B6B" }}>Direct mobile rear camera</div>
+                  </div>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setIsScanDropdownOpen(false);
+                    setHitlInitialMode("upload");
+                    setIsHitlModalOpen(true);
+                  }}
+                  style={{
+                    padding: "0.6rem 0.75rem",
+                    borderRadius: "8px",
+                    border: "none",
+                    background: "transparent",
+                    color: "#1A1A1A",
+                    fontSize: "0.78rem",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "0.6rem",
+                    textAlign: "left",
+                  }}
+                  onMouseEnter={(e) => (e.currentTarget.style.background = "#FAF8F5")}
+                  onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+                >
+                  <Upload size={15} color="#2563EB" />
+                  <div>
+                    <div>Upload Bill / PDF</div>
+                    <div style={{ fontSize: "0.65rem", color: "#6B6B6B" }}>Drag & drop PDF, PNG, JPG</div>
+                  </div>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setIsScanDropdownOpen(false);
+                    setHitlInitialMode("sample");
+                    setIsHitlModalOpen(true);
+                  }}
+                  style={{
+                    padding: "0.6rem 0.75rem",
+                    borderRadius: "8px",
+                    border: "none",
+                    background: "transparent",
+                    color: "#1A1A1A",
+                    fontSize: "0.78rem",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "0.6rem",
+                    textAlign: "left",
+                  }}
+                  onMouseEnter={(e) => (e.currentTarget.style.background = "#FAF8F5")}
+                  onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+                >
+                  <Sparkles size={15} color="#B8962E" />
+                  <div>
+                    <div>Pre-Loaded Sample Bills</div>
+                    <div style={{ fontSize: "0.65rem", color: "#6B6B6B" }}>Mandi, B2B, Thermal bills</div>
+                  </div>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -272,6 +438,7 @@ export const DailyExpenseLedger: React.FC = () => {
       {/* HITL Verification Modal */}
       <InvoiceOcrHitlModal
         isOpen={isHitlModalOpen}
+        initialMode={hitlInitialMode}
         onClose={() => setIsHitlModalOpen(false)}
         onSuccess={() => {
           fetchLedgerData();

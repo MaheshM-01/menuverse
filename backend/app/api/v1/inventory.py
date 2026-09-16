@@ -499,3 +499,157 @@ async def scan_invoice_file(
     }
 
 
+SAMPLE_INVOICE_CATALOG = [
+    {
+        "id": "mandi_66_sri_murugan",
+        "title": "🥬 Sri Murugan Mandi Carbon Copy (Koyambedu)",
+        "category": "MANDI_CARBON_SLIP",
+        "filename": "mandi_66_sri_murugan.png",
+        "description": "Tamil carbon copy slip with Hamali, Mandi Cess & 6 vegetable items",
+        "item_count": 6,
+    },
+    {
+        "id": "pdf_01_metro_wholesale",
+        "title": "🏢 Metro Wholesale Cash & Carry Tax Invoice (B2B PDF)",
+        "category": "B2B_VECTOR_PDF",
+        "filename": "pdf_01_metro_wholesale.pdf",
+        "description": "Multi-page B2B invoice with HSN codes, GSTIN & multi-tax breakdown",
+        "item_count": 4,
+    },
+    {
+        "id": "thermal_37_saravana_bhavan",
+        "title": "☕ Saravana Bhavan Thermal POS Bill (Chennai)",
+        "category": "THERMAL_RECEIPT",
+        "filename": "thermal_37_saravana_bhavan.png",
+        "description": "Standard 80mm thermal POS receipt with aligned columns & GST",
+        "item_count": 3,
+    },
+    {
+        "id": "rough_51_saravana_tea",
+        "title": "🫖 Saravana Tea Stall Roadside Rough Slip",
+        "category": "ROADSIDE_ROUGH_PAPER",
+        "filename": "rough_51_saravana_tea.png",
+        "description": "Notebook paper rough slip with free-form handwritten pencil notes",
+        "item_count": 5,
+    },
+    {
+        "id": "scanned_pdf_32_seafood_dock",
+        "title": "🐟 Kasimedu Marine Seafood Dock Scanned Invoice (PDF)",
+        "category": "SCANNED_PDF",
+        "filename": "scanned_pdf_32_seafood_dock.pdf",
+        "description": "Flatbed scanned receipt with sensor noise and regional seafood names",
+        "item_count": 2,
+    },
+    {
+        "id": "pdf_06_amul_dairy_union",
+        "title": "🥛 Amul Dairy Products Union B2B Tax Invoice (PDF)",
+        "category": "B2B_VECTOR_PDF",
+        "filename": "pdf_06_amul_dairy_union.pdf",
+        "description": "Commercial dairy supplier invoice with processed butter & cheese",
+        "item_count": 2,
+    },
+]
+
+
+@router.get("/invoices/sample-bills")
+async def get_sample_bills(
+    tenant: Tenant = Depends(get_current_tenant),
+):
+    """Returns curated production-grade sample bills across all Indian receipt formats."""
+    return {"samples": SAMPLE_INVOICE_CATALOG}
+
+
+@router.post("/invoices/scan-sample/{sample_id}")
+async def scan_sample_invoice(
+    sample_id: str,
+    db: AsyncSession = Depends(get_db),
+    tenant: Tenant = Depends(get_current_tenant),
+):
+    """Directly scans a curated production sample bill from the enterprise corpus."""
+    from app.services.invoice_doc_ai_engine import InvoiceIntelligencePipeline
+    from app.db.models import Ingredient
+    import os
+
+    sample_meta = next((s for s in SAMPLE_INVOICE_CATALOG if s["id"] == sample_id), None)
+    if not sample_meta:
+        raise HTTPException(status_code=404, detail=f"Sample invoice '{sample_id}' not found")
+
+    corpus_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))), "tests", "ocr_corpus")
+    file_path = os.path.join(corpus_dir, sample_meta["filename"])
+
+    if not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail=f"Sample file '{sample_meta['filename']}' not found in corpus")
+
+    with open(file_path, "rb") as f:
+        file_bytes = f.read()
+
+    filename = sample_meta["filename"].lower()
+    content_type = "application/pdf" if filename.endswith(".pdf") else "image/png"
+
+    # Preview generation
+    preview_url = ""
+    try:
+        if filename.endswith(".pdf") or file_bytes.startswith(b"%PDF"):
+            import fitz
+            doc = fitz.open(stream=file_bytes, filetype="pdf")
+            if len(doc) > 0:
+                pix = doc[0].get_pixmap(matrix=fitz.Matrix(1.5, 1.5))
+                png_bytes = pix.tobytes("png")
+                preview_url = f"data:image/png;base64,{base64.b64encode(png_bytes).decode()}"
+            doc.close()
+        else:
+            preview_url = f"data:{content_type};base64,{base64.b64encode(file_bytes).decode()}"
+    except Exception:
+        preview_url = ""
+
+    pipeline = InvoiceIntelligencePipeline(default_lang="eng+tam")
+    parsed_invoice = pipeline.process_bytes(file_bytes, filename=filename)
+
+    ing_res = await db.execute(
+        select(Ingredient).where(Ingredient.tenant_id == tenant.id)
+    )
+    existing_ingredients = ing_res.scalars().all()
+    ing_lookup = {ing.name.lower(): ing for ing in existing_ingredients}
+
+    line_items_data = []
+    for item in parsed_invoice.line_items:
+        item_dict = item.to_dict()
+        item_dict["ingredient_id"] = None
+
+        matched_lower = item.matched_name.lower()
+        if matched_lower in ing_lookup:
+            found_ing = ing_lookup[matched_lower]
+            item_dict["ingredient_id"] = str(found_ing.id)
+            item_dict["matched_name"] = found_ing.name
+            item_dict["unit"] = found_ing.unit
+            item_dict["confidence"] = max(item_dict["confidence"], 0.95)
+        else:
+            for ing_name, ing_obj in ing_lookup.items():
+                if ing_name in matched_lower or matched_lower in ing_name:
+                    item_dict["ingredient_id"] = str(ing_obj.id)
+                    item_dict["matched_name"] = ing_obj.name
+                    item_dict["unit"] = ing_obj.unit
+                    item_dict["confidence"] = max(item_dict["confidence"], 0.88)
+                    break
+
+        line_items_data.append(item_dict)
+
+    return {
+        "status": "SUCCESS",
+        "sample_id": sample_id,
+        "sample_title": sample_meta["title"],
+        "vendor_name": parsed_invoice.vendor_name,
+        "gstin": parsed_invoice.gstin or "",
+        "bill_number": parsed_invoice.bill_number or "",
+        "date": parsed_invoice.date or "",
+        "subtotal": parsed_invoice.subtotal,
+        "grand_total": parsed_invoice.grand_total,
+        "math_discrepancy": parsed_invoice.math_discrepancy,
+        "ocr_confidence_score": parsed_invoice.ocr_confidence_score,
+        "preview_url": preview_url,
+        "line_items": line_items_data,
+        "raw_text": parsed_invoice.raw_text,
+    }
+
+
+

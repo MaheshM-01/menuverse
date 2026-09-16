@@ -771,4 +771,9 @@ export const inventoryApi = {
     }
     return res.json();
   },
+  getSampleInvoices: async (jwt?: string) =>
+    api.request<{ samples: any[] }>("/inventory/invoices/sample-bills", {}, jwt),
+  scanSampleInvoice: async (sampleId: string, jwt?: string) =>
+    api.request<any>(`/inventory/invoices/scan-sample/${sampleId}`, { method: "POST" }, jwt),
 };
+
